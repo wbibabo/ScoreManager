@@ -1,0 +1,460 @@
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { join } from 'path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs'
+import { DatabaseSync } from 'node:sqlite'
+import AdmZip from 'adm-zip'
+import * as XLSX from 'xlsx'
+import { gzipSync, gunzipSync } from 'fflate'
+import * as Splashscreen from "@trodi/electron-splashscreen";
+import { FloatScreen } from './FloatButton'
+
+const config: Splashscreen.Config = {
+  windowOpts: {
+    width: 1900,
+    height: 1000,
+    minHeight: 670,
+    minWidth: 900,
+    show: false,
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  }, // 主窗口配置
+  templateUrl: (join(is.dev ? `${__dirname}/../../` : app.getAppPath(), 'splash-screen.html')), // 闪屏HTML路径
+  splashScreenOpts: {
+    width: 1000,
+    height: 600,
+  },
+  delay: 500
+};
+
+const dataDir = join(app.getPath('userData'), './data')
+mkdirSync(dataDir, { recursive: true })
+const db = new DatabaseSync(join(dataDir, './sql.db'))
+
+const recDb = new DatabaseSync(join(dataDir, './rec.db'))
+// 设置文件与数据库同目录
+const settingsPath = join(dataDir, './settings.json')
+
+// 建表 / schema 引导，首次启动不会因表不存在而崩溃
+db.exec(`
+  CREATE TABLE IF NOT EXISTS groups (
+    id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+  );
+  CREATE TABLE IF NOT EXISTS students (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT    NOT NULL,
+    score    INTEGER NOT NULL DEFAULT 0,
+    group_id INTEGER NOT NULL DEFAULT 0
+  );
+`)
+recDb.exec(`
+  CREATE TABLE IF NOT EXISTS record (
+    id         INTEGER PRIMARY KEY,
+    info       TEXT    NOT NULL,
+    time       INTEGER NOT NULL DEFAULT 0,
+    student_id INTEGER NOT NULL DEFAULT 0
+  );
+`)
+// 老库兼容：record 补 student_id 列，并把旧 info 文本里的 "(学号)" 回填进去
+const recordCols = recDb.prepare('PRAGMA table_info(record)').all() as { name: string }[]
+if (!recordCols.some((c) => c.name === 'student_id')) {
+  recDb.exec('ALTER TABLE record ADD COLUMN student_id INTEGER NOT NULL DEFAULT 0;')
+}
+recDb.exec(`
+  UPDATE record SET student_id = CAST(
+    SUBSTR(info, INSTR(info, '(') + 1, INSTR(info, ')') - INSTR(info, '(') - 1) AS INTEGER
+  )
+  WHERE student_id = 0 AND INSTR(info, '(') > 0 AND INSTR(info, ')') > INSTR(info, '(');
+`)
+// 老库兼容：students 已存在时补 group_id 列
+const studentCols = db.prepare('PRAGMA table_info(students)').all() as { name: string }[]
+if (!studentCols.some((c) => c.name === 'group_id')) {
+  db.exec('ALTER TABLE students ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0;')
+}
+
+// 首次启动解包 rts：遍历压缩包内每个文件，目标缺哪个就解哪个，已存在的跳过不覆盖
+const rtsDir = join(dataDir, './rts')
+function unpackRts() {
+  const zipPath = join(is.dev ? `${__dirname}/../../` : app.getAppPath(), 'resources/rts.zip')
+  if (!existsSync(zipPath)) return
+  mkdirSync(rtsDir, { recursive: true })
+  const zip = new AdmZip(zipPath)
+  for (const entry of zip.getEntries()) {
+    if (entry.isDirectory) continue
+    const target = join(rtsDir, entry.entryName)
+    if (existsSync(target)) continue
+    writeFileSync(target, entry.getData())
+  }
+}
+
+// ===== 数据备份 =====
+const backupDir = join(dataDir, './backup')
+mkdirSync(backupDir, { recursive: true })
+const manifestPath = join(backupDir, 'manifest.json')
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+const BACKUP_INTERVALS = [1, 6, 12, 24, 48]
+
+type BackupEntry = { file: string; time: number; auto: boolean }
+
+function readBackupManifest(): BackupEntry[] {
+  try {
+    const arr = JSON.parse(readFileSync(manifestPath, 'utf-8'))
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+
+function writeBackupManifest(list: BackupEntry[]) {
+  writeFileSync(manifestPath, JSON.stringify(list), 'utf-8')
+}
+
+// 自动备份间隔（小时），来自设置页的 backupInterval
+function getBackupIntervalHours(): number {
+  try {
+    const settings = JSON.parse(readFileSync(settingsPath, 'utf-8'))
+    const n = Number(settings.backupInterval)
+    return BACKUP_INTERVALS.includes(n) ? n : 24
+  } catch {
+    return 24
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+// 生成一次备份：VACUUM INTO 一致性快照 → gzip 压缩 → backup/<时间戳>.backup
+function createBackup(auto: boolean): BackupEntry {
+  const now = Date.now()
+  const d = new Date(now)
+  const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}-${String(d.getMilliseconds()).padStart(3, '0')}`
+  const file = `backup-${stamp}.backup`
+  const tmpDb = join(backupDir, `_snapshot_${stamp}.db`)
+  try {
+    // VACUUM INTO 不能在路径里带单引号，转义成两个单引号
+    db.exec(`VACUUM INTO '${tmpDb.replace(/'/g, "''")}'`)
+    writeFileSync(join(backupDir, file), gzipSync(readFileSync(tmpDb)))
+  } finally {
+    try { unlinkSync(tmpDb) } catch { /* 快照已删或不存在 */ }
+  }
+  const entry: BackupEntry = { file, time: now, auto }
+  const list = readBackupManifest()
+  list.push(entry)
+  writeBackupManifest(list)
+  return entry
+}
+
+// 自动备份：距上次备份超过间隔就备份，并清理一周以前的文件
+function runAutoBackupIfDue() {
+  const list = readBackupManifest()
+  const last = list.length ? Math.max(...list.map((e) => Number(e.time) || 0)) : 0
+  if (Date.now() - last < getBackupIntervalHours() * 60 * 60 * 1000) return
+  createBackup(true)
+  const now = Date.now()
+  const kept: BackupEntry[] = []
+  for (const e of readBackupManifest()) {
+    if (now - (Number(e.time) || 0) > WEEK_MS) {
+      try { unlinkSync(join(backupDir, e.file)) } catch { /* 已不存在 */ }
+    } else {
+      kept.push(e)
+    }
+  }
+  writeBackupManifest(kept)
+}
+
+// 恢复：解压备份覆盖 sql.db，随后重启应用（让数据库重新打开）
+function restoreBackup(file: string): boolean {
+  if (!readBackupManifest().some((e) => e.file === file)) return false
+  const restored = gunzipSync(readFileSync(join(backupDir, file)))
+  if (!restored.length) return false
+  try { db.close() } catch { /* 已关闭 */ }
+  writeFileSync(join(dataDir, 'sql.db'), restored)
+  // 清理可能残留的 WAL/SHM，避免旧日志污染恢复后的库
+  for (const suffix of ['-wal', '-shm']) {
+    try { unlinkSync(join(dataDir, `sql.db${suffix}`)) } catch { /* 不存在 */ }
+  }
+  // 不自动重启：renderer 弹不可关闭的 dialog 提示用户手动重启
+  return true
+}
+
+function createWindow(): BrowserWindow {
+  // Create the browser window.
+  // const mainWindow = new BrowserWindow({
+  //   width: 1900,
+  //   height: 1000,
+  //   minHeight: 670,
+  //   minWidth: 900,
+  //   show: false,
+  //   autoHideMenuBar: true,
+  //   ...(process.platform === 'linux' ? { icon } : {}),
+  //   webPreferences: {
+  //     preload: join(__dirname, '../preload/index.js'),
+  //     sandbox: false
+  //   }
+  // })
+  const mainWindow = Splashscreen.initSplashScreen(config)
+  const FB = FloatScreen()
+  FB.setFocusable(false)
+  ipcMain.on('clicked', () => {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore()
+    } else if (mainWindow.isFocused()) {
+      mainWindow.minimize()
+    } else {
+      mainWindow.focus()
+    }
+  })
+  mainWindow.on('ready-to-show', () => {
+    mainWindow.show()
+  })
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+  mainWindow.on('close', () => {
+    FB.close()
+  })
+  // HMR for renderer base on electron-vite cli.
+  // Load the remote URL for development or the local html file for production.
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+  return mainWindow
+}
+
+// 子窗口缓存：同一路由只开一个，窗口关闭后移除
+const subWindows = new Map<string, BrowserWindow>()
+
+function createSubWindow(route: string): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 720,
+    height: 520,
+    minWidth: 480,
+    minHeight: 360,
+    show: false,
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  win.on('ready-to-show', () => win.show())
+  win.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/window.html#${route}`)
+  } else {
+    win.loadFile(join(__dirname, '../renderer/window.html'), { hash: route })
+  }
+
+  subWindows.set(route, win)
+  win.on('closed', () => {
+    subWindows.delete(route)
+  })
+  return win;
+}
+
+// This method will be called when Electron has finished
+// initialization and is ready to create browser windows.
+// Some APIs can only be used after this event occurs.
+app.whenReady().then(() => {
+  // Set app user model id for windows
+  electronApp.setAppUserModelId('com.score.manager')
+
+  // 首次启动解包音效资源（缺哪个解哪个，不覆盖已有文件）
+  unpackRts()
+
+  // 数据备份：启动时检查一次，之后每分钟判断一次是否到间隔
+  runAutoBackupIfDue()
+  setInterval(runAutoBackupIfDue, 60 * 1000)
+
+  // Default open or close DevTools by F12 in development
+  // and ignore CommandOrControl + R in production.
+  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+  ipcMain.handle('getInfo', () => {
+    return db.prepare(`
+      SELECT s.id, s.name, s.score, COALESCE(g.name, '') AS "group"
+      FROM students s
+      LEFT JOIN groups g ON s.group_id = g.id
+      ORDER BY s.id DESC
+    `).all()
+  })
+
+  ipcMain.handle('SQLExec', (_event, sql: string) => {
+    db.exec(sql)
+  })
+
+  // 清空全部学生积分（设置页「数据」tab 调用）
+  ipcMain.on('clean', () => {
+    db.exec('UPDATE students SET score = 0;')
+  })
+
+  // 恢复出厂设置（设置页「数据」tab 调用）：删设置文件和数据库，然后重启
+  ipcMain.on('cleanall', () => {
+    try { db.close() } catch { /* 已关闭 */ }
+    for (const p of [
+      settingsPath,
+      join(dataDir, './sql.db'),
+      join(dataDir, './sql.db-wal'),
+      join(dataDir, './sql.db-shm'),
+      join(dataDir, './rec.db'),
+      join(dataDir, './rec.db-wal'),
+      join(dataDir, './rec.db-shm')
+    ]) {
+      try { unlinkSync(p) } catch { /* 文件不存在 */ }
+    }
+    // 不自动重启：renderer 弹不可关闭的 dialog 提示用户手动重启
+  })
+  // 退出应用（备份/恢复出厂后的 dialog「退出应用」按钮调用）
+  ipcMain.on('quitApp', () => {
+    app.quit()
+  })
+  ipcMain.handle('getRecords', (_event, from: number, limits: number) => {
+    return recDb.prepare('SELECT * FROM record ORDER BY time desc LIMIT ? OFFSET ?').all(limits, from)
+  })
+  ipcMain.handle('getAllRecords', (_event) => {
+    var res = recDb.prepare(`select * from record order by time desc`)
+    return res.all()
+  })
+  ipcMain.on('addNewRecords', (_event, text: string, studentId = 0) => {
+    var res = recDb.prepare(`insert into record (info,time,student_id) values (?,datetime('now','localtime'),?)`)
+    res.run(text, Number(studentId) || 0)
+  })
+  ipcMain.handle('getRecordsById', (_event, id: number) => {
+    return recDb.prepare('SELECT * FROM record WHERE student_id = ? ORDER BY time desc').all(id)
+  })
+  ipcMain.on('clearRecords', () => {
+    recDb.exec('DELETE FROM record;')
+  })
+  // 在新窗口打开页面（无 Layout 的独立窗口）
+  ipcMain.handle('openWindow', (_event, route: string, reuse: boolean) => {
+    const existing = subWindows.get(route)
+    if (reuse && existing && !existing.isDestroyed()) {
+      existing.focus()
+      return
+    }
+    createSubWindow(route)
+  })
+
+  // 读文件（唯一新增的 handle）：读取 settingsPath，不存在返回空串
+  ipcMain.handle('GetFile', () => {
+    try {
+      return readFileSync(settingsPath, 'utf-8')
+    } catch {
+      return ''
+    }
+  })
+
+  // 写文件（唯一新增的 on）：写入 settingsPath
+  ipcMain.on('WriteFile', (_event, content: string) => {
+    writeFileSync(settingsPath, content, 'utf-8')
+  })
+
+  // 导入 Excel 名单：接收前端传来的文件字节流 → 解析 → 批量入库
+  ipcMain.handle('importExcel', (_event, data: ArrayBuffer | Uint8Array) => {
+    try {
+      const arr = data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer)
+      const workbook = XLSX.read(arr, { type: 'array' })
+      const sheet = workbook.Sheets[workbook.SheetNames[0]]
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet)
+
+      // 学号必须由 Excel 提供，不再自动生成；重复学号跳过
+      const insert = db.prepare('INSERT OR IGNORE INTO students (id, name, score) VALUES (?, ?, ?)')
+      let count = 0
+      for (const row of rows) {
+        // 兼容中英文表头：学号/id，姓名/name，积分/score
+        const rawId = row['学号'] ?? row['id'] ?? row['ID'] ?? row['Id']
+        const name = (row['姓名'] ?? row['name'] ?? row['Name']) as string | undefined
+        const score = (row['积分'] ?? row['score'] ?? row['Score']) as number | string | undefined
+        const id = Number(rawId)
+        if (!name || !Number.isInteger(id) || id <= 0) continue
+        const result = insert.run(id, String(name).trim(), Number(score) || 0)
+        count += Number(result.changes ?? 0)
+      }
+
+      return { ok: true, count }
+    } catch (err) {
+      return { ok: false, count: 0, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // 手动备份
+  ipcMain.handle('backupNow', () => {
+    try {
+      return { ok: true, entry: createBackup(false) }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // 读取备份清单
+  ipcMain.handle('getBackups', () => readBackupManifest())
+
+  // 恢复备份（成功会重启应用，正常不会返回）
+  ipcMain.handle('restoreBackup', (_event, file: string) => {
+    try {
+      const ok = restoreBackup(file)
+      return { ok, error: ok ? undefined : '备份文件不在清单中' }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // 导出学生导入模板：表头 + 一行示例
+  ipcMain.handle('exportStudentTemplate', async () => {
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: '导出学生导入模板',
+      defaultPath: '学生导入模板.xlsx',
+      filters: [{ name: 'Excel 文件', extensions: ['xlsx'] }]
+    })
+    if (canceled || !filePath) return false
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['学号', '姓名', '积分'],
+      [1, '张三', 0]
+    ])
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, sheet, '学生名单')
+    XLSX.writeFile(workbook, filePath)
+    return true
+  })
+
+  // 退出前关闭数据库连接
+  app.on('before-quit', () => {
+    try { db.close() } catch { /* 恢复备份时已关闭 */ }
+  })
+  createWindow()
+  app.on('activate', function () {
+    // On macOS it's common to re-create a window in the app when the
+    // dock icon is clicked and there are no other windows open.
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+// Quit when all windows are closed, except on macOS. There, it's common
+// for applications and their menu bar to stay active until the user quits
+// explicitly with Cmd + Q.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})

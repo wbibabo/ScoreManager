@@ -1,0 +1,23 @@
+import { defineStore } from "pinia"
+const { ipcRenderer } = (window as any).require('electron')
+var record=defineStore('records',()=>{
+    const getRecordAll=()=>{
+        return ipcRenderer.invoke('getAllRecords')
+    }
+    const getRecords=(page:number,onePageSize:number)=>{
+        return ipcRenderer.invoke('getRecords',(page-1)*onePageSize,onePageSize)
+    }
+    const record=(text:string,studentId:number=0)=>{
+        ipcRenderer.send('addNewRecords',text,studentId)
+    }
+    const getRecordsById=(id:number)=>{
+        return ipcRenderer.invoke('getRecordsById',id)
+    }
+    const clearRecords=()=>{
+        ipcRenderer.send('clearRecords')
+    }
+    return {
+        getRecordAll,getRecords,record,getRecordsById,clearRecords
+    }
+})
+export default record

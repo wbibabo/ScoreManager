@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>悬浮按钮</title>
+    <style>
+        *{
+            overflow: hidden;
+        }button{
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: cover;
+            padding: 5px;
+        }*{
+            margin: 0px;
+            padding: 0px;
+        }html,body{
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div style="display: flex;height: 100%;justify-content: center;">
+        <div style="background-color: lightgray;height: 86%;flex:1;-webkit-app-region: drag;display: flex;align-items: center;justify-content: center;border-radius: 2px 0px 0px 2px;">||||</div>
+        <button style="display:block;background-image: url('star.png');width: 50px;height: 50px;display: inline-block;background-color: blue;border-radius: 0px 50% 50% 0px;border: none;
+    " onclick="handleOnClick()"></button>
+    </div>
+</body>
+<script>
+    
+const { ipcRenderer } = require('electron')
+function handleOnClick(){
+    ipcRenderer.send('clicked')
+}
+</script>
+</html>

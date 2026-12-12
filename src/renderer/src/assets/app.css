@@ -1,0 +1,45 @@
+.card-panel {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 5px;
+}
+.flex-tab{
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    align-content: flex-start;
+}#app{
+    margin: 10px;
+}.flex-center{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+html, body, #app, .el-container {
+  height: 100%!important;
+  overflow: hidden; /* 防止出现双滚动条 */
+}
+#app{
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+.dialog-scale-enter-active,
+.dialog-scale-leave-active,
+.dialog-scale-enter-active .el-dialog,
+.dialog-scale-leave-active .el-dialog {
+  transition: all 0.4s /*cubic-bezier(0.645, 0.045, 0.355, 1)*/ease ;
+}
+.dialog-scale-enter-from,
+.dialog-scale-leave-to {
+  opacity: 0;
+}
+.dialog-scale-enter-from .el-dialog,
+.dialog-scale-leave-to .el-dialog {
+  transform: scale(0.0);
+  opacity: 0;
+}
