@@ -201,7 +201,9 @@ export const studentsInfo = defineStore('students', () => {
       `UPDATE students SET score = score + ${Number(addValue) || 0} WHERE id = ${id};`
     )
     await load()
-    rec.record(`${nameOf(id)}(${id}) 加分 +${Number(addValue) || 0}`, id)
+    const now = studentsScore.value.find((s) => s.id === id)?.score ?? 0
+    const add = Number(addValue) || 0
+    rec.record({ id, changes: add, 'before-change': now - add }, id)
   }
   async function removeScoreById(id: number, remValue: number) {
     if (remValue <= 0) return
@@ -209,7 +211,9 @@ export const studentsInfo = defineStore('students', () => {
       `UPDATE students SET score = score - ${Number(remValue) || 0} WHERE id = ${id};`
     )
     await load()
-    rec.record(`${nameOf(id)}(${id}) 减分 -${Number(remValue) || 0}`, id)
+    const now = studentsScore.value.find((s) => s.id === id)?.score ?? 0
+    const rem = Number(remValue) || 0
+    rec.record({ id, changes: -rem, 'before-change': now + rem }, id)
   }
 
   return {

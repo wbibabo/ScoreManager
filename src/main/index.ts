@@ -336,9 +336,30 @@ app.whenReady().then(() => {
     var res = recDb.prepare(`select * from record order by time desc`)
     return res.all()
   })
-  ipcMain.on('addNewRecords', (_event, text: string, studentId = 0) => {
-    var res = recDb.prepare(`insert into record (info,time,student_id) values (?,datetime('now','localtime'),?)`)
-    res.run(text, Number(studentId) || 0)
+  ipcMain.on('addNewRecords', (_event, payload: any, studentId = 0) => {
+    const insert = recDb.prepare(`insert into record (info,time,student_id) values (?,datetime('now','localtime'),?)`)
+    // 结构化 JSON 记录：{ id, changes, 'before-change' }，上一条 JSON 且学号相同则合并
+    if (payload && typeof payload === 'object' && !Array.isArray(payload) && 'changes' in payload) {
+      const id = Number(payload.id) || 0
+      const changes = Number(payload.changes) || 0
+      const before = Number(payload['before-change']) || 0
+      const info = JSON.stringify({ id, changes, 'before-change': before })
+      const last = recDb.prepare('SELECT id, info FROM record ORDER BY time DESC, id DESC LIMIT 1').get() as { id: number; info: string } | undefined
+      if (last) {
+        try {
+          const lastInfo = JSON.parse(last.info)
+          if (lastInfo && typeof lastInfo === 'object' && Number(lastInfo.id) === id) {
+            const merged = JSON.stringify({ ...lastInfo, changes })
+            recDb.prepare(`UPDATE record SET info = ?, time = datetime('now','localtime') WHERE id = ?`).run(merged, last.id)
+            return
+          }
+        } catch { /* 旧文本或非 JSON：不合并，直接插新记录 */ }
+      }
+      insert.run(info, id)
+      return
+    }
+    // 非结构化（添加/删除/绝对值修改等）：保留原始文本兜底
+    insert.run(String(payload), Number(studentId) || 0)
   })
   ipcMain.handle('getRecordsById', (_event, id: number) => {
     return recDb.prepare('SELECT * FROM record WHERE student_id = ? ORDER BY time desc').all(id)

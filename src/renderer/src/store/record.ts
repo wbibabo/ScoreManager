@@ -7,7 +7,7 @@ var record=defineStore('records',()=>{
     const getRecords=(page:number,onePageSize:number)=>{
         return ipcRenderer.invoke('getRecords',(page-1)*onePageSize,onePageSize)
     }
-    const record=(text:string,studentId:number=0)=>{
+    const record=(text:string|{id:number;changes:number;'before-change':number},studentId:number=0)=>{
         ipcRenderer.send('addNewRecords',text,studentId)
     }
     const getRecordsById=(id:number)=>{
