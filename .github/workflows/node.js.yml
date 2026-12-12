@@ -12,6 +12,8 @@ jobs:
     runs-on: windows-latest
 
     steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
     - uses: actions/checkout@v4
     - name: Use Node.js 24
       uses: actions/setup-node@v4
@@ -19,12 +21,12 @@ jobs:
         node-version: 24
         cache: 'npm'
     - name: fix package-lock.json
-      run: npm install --package-lock-only
+      run: pnpm install --lockfile-only
     - name: Install dependencies
-      run: npm ci
+      run: pnpm ci
     - name: Build Windows
-      run: npm run build:win --if-present
-    - run: npm test
+      run: pnpm run build:win --if-present
+    - run: pnpm test
     - name: Upload
       uses: actions/upload-artifact@v4
       with:
