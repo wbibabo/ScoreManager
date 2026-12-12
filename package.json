@@ -1,11 +1,10 @@
 {
   "name": "score_manager_main",
   "version": "1.0.0",
-  "description": "An Electron application with Vue and TypeScript",
+  "description": "A score manager with electron-vite",
   "main": "./out/main/index.js",
   "packageManager": "pnpm@12.18.0",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Everyone",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
