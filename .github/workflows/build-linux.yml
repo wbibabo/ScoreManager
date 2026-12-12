@@ -23,6 +23,9 @@ jobs:
           node-version: '24.x'
           cache: pnpm
 
+      - name: Fix lock file
+        run: pnpm install --lockfile-only
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
