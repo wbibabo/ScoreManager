@@ -59,7 +59,7 @@ jobs:
             }
             git worktree add --detach $publishDir FETCH_HEAD
           } else {
-            git worktree add --orphan builds $publishDir
+            git worktree add --orphan -b builds $publishDir
           }
           if ($LASTEXITCODE -ne 0) {
             throw 'Unable to create the builds branch worktree.'
