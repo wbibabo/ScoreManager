@@ -9,6 +9,14 @@ const api = {
   GetFile: () => ipcRenderer.invoke('GetFile'),
   WriteFile: (content: string) => ipcRenderer.send('WriteFile', content),
   openWindow: (route: string, reuse: boolean) => ipcRenderer.invoke('openWindow', route, reuse),
+  getScssFiles: () => ipcRenderer.invoke('getScssFiles'),
+  readScssFile: (name: string) => ipcRenderer.invoke('readScssFile', name),
+  writeScssFile: (name: string, content: string) => ipcRenderer.send('writeScssFile', name, content),
+  openScssFolder: () => ipcRenderer.invoke('openScssFolder'),
+  downloadScssTemplate: () => ipcRenderer.invoke('downloadScssTemplate'),
+  getBackgroundImages: () => ipcRenderer.invoke('getBackgroundImages'),
+  getBackgroundImageUrl: (name: string) => ipcRenderer.invoke('getBackgroundImageUrl', name),
+  openBgFolder: () => ipcRenderer.invoke('openBgFolder'),
   db: {
     SQLExec: (sql: string) => ipcRenderer.invoke('SQLExec', sql)
   }

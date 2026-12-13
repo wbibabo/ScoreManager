@@ -43,6 +43,23 @@ const pageSize = 20
 const loading = ref(false)
 const queryId = ref('')
 
+// JSON 记录显示成「学号X 加分 +N 原积分 M」；非 JSON 原样显示
+const formatRecordInfo = (raw: any): string => {
+    if (typeof raw !== 'string') return String(raw ?? '')
+    try {
+        const obj = JSON.parse(raw)
+        if (obj && typeof obj === 'object' && 'changes' in obj) {
+            const id = obj.id ?? '-'
+            const changes = Number(obj.changes) || 0
+            const action = changes >= 0 ? '加分' : '减分'
+            const value = changes >= 0 ? `+${changes}` : String(changes)
+            return `学号${id} ${action} ${value} 原积分 ${obj['before-change'] ?? '-'}`
+        }
+    } catch { /* 非 JSON：原样显示 */ }
+    return raw
+}
+const formatRows = (rows: any[]) => rows.map((r: any) => ({ ...r, info: formatRecordInfo(r.info) }))
+
 async function loadRecords() {
     loading.value = true
     try {
@@ -51,7 +68,7 @@ async function loadRecords() {
             Data.getRecords(page.value, pageSize)
         ])
         total.value = Array.isArray(all) ? all.length : 0
-        records.value = Array.isArray(part) ? part : []
+        records.value = Array.isArray(part) ? formatRows(part) : []
     } finally {
         loading.value = false
     }
@@ -70,7 +87,7 @@ const handleQueryById = async () => {
     loading.value = true
     try {
         const rows = await Data.getRecordsById(Number(queryId.value))
-        records.value = Array.isArray(rows) ? rows : []
+        records.value = Array.isArray(rows) ? formatRows(rows) : []
         total.value = records.value.length
     } finally {
         loading.value = false

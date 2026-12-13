@@ -1,8 +1,8 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
-import { join } from 'path'
+import { app, shell, BrowserWindow, ipcMain, dialog, protocol } from 'electron'
+import { join, basename } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync } from 'fs'
 import { DatabaseSync } from 'node:sqlite'
 import AdmZip from 'adm-zip'
 import * as XLSX from 'xlsx'
@@ -41,6 +41,99 @@ const db = new DatabaseSync(join(dataDir, './sql.db'))
 const recDb = new DatabaseSync(join(dataDir, './rec.db'))
 // 设置文件与数据库同目录
 const settingsPath = join(dataDir, './settings.json')
+// 个性化目录：scss 样式、背景图片
+const scssDir = join(dataDir, './scss')
+const bgDir = join(dataDir, './bg-image')
+mkdirSync(scssDir, { recursive: true })
+mkdirSync(bgDir, { recursive: true })
+const SCSS_TEMPLATE = `/* 自定义 SCSS 样式模板：启动时编译后注入。
+   改下面的 $变量 即可覆盖全局样式，:root 输出不用动。修改后需重启应用生效。 */
+
+// ===== 基础色板（对应 base.css 的 --ev-*）=====
+$ev-c-white: #ffffff;
+$ev-c-white-soft: #f8f8f8;
+$ev-c-white-mute: #f2f2f2;
+
+$ev-c-black: #1b1b1f;
+$ev-c-black-soft: #222222;
+$ev-c-black-mute: #282828;
+
+$ev-c-gray-1: #515c67;
+$ev-c-gray-2: #414853;
+$ev-c-gray-3: #32363f;
+
+$ev-c-text-1: rgba(255, 255, 245, 0.86);
+$ev-c-text-2: rgba(235, 235, 245, 0.6);
+$ev-c-text-3: rgba(235, 235, 245, 0.38);
+
+// ===== 次要按钮（对应 --ev-button-alt-*）=====
+$ev-button-alt-border: transparent;
+$ev-button-alt-text: $ev-c-text-1;
+$ev-button-alt-bg: $ev-c-gray-3;
+$ev-button-alt-hover-border: transparent;
+$ev-button-alt-hover-text: $ev-c-text-1;
+$ev-button-alt-hover-bg: $ev-c-gray-2;
+
+// ===== 语义色（对应 --color-*，默认引用基础色）=====
+$color-background: $ev-c-black;
+$color-background-soft: $ev-c-black-soft;
+$color-background-mute: $ev-c-black-mute;
+$color-text: $ev-c-text-1;
+
+// ===== Element Plus（项目里用到的 --el-*，取官方默认值）=====
+$el-card-border-color: #e4e7ed;
+$el-card-padding: 20px;
+$el-switch-off-color: #c0c4cc;
+$el-text-color-primary: #303133;
+$el-text-color-regular: #606266;
+$el-text-color-secondary: #909399;
+
+// ===== 输出：覆盖全局 CSS 变量 =====
+:root {
+  --ev-c-white: #{$ev-c-white};
+  --ev-c-white-soft: #{$ev-c-white-soft};
+  --ev-c-white-mute: #{$ev-c-white-mute};
+
+  --ev-c-black: #{$ev-c-black};
+  --ev-c-black-soft: #{$ev-c-black-soft};
+  --ev-c-black-mute: #{$ev-c-black-mute};
+
+  --ev-c-gray-1: #{$ev-c-gray-1};
+  --ev-c-gray-2: #{$ev-c-gray-2};
+  --ev-c-gray-3: #{$ev-c-gray-3};
+
+  --ev-c-text-1: #{$ev-c-text-1};
+  --ev-c-text-2: #{$ev-c-text-2};
+  --ev-c-text-3: #{$ev-c-text-3};
+
+  --ev-button-alt-border: #{$ev-button-alt-border};
+  --ev-button-alt-text: #{$ev-button-alt-text};
+  --ev-button-alt-bg: #{$ev-button-alt-bg};
+  --ev-button-alt-hover-border: #{$ev-button-alt-hover-border};
+  --ev-button-alt-hover-text: #{$ev-button-alt-hover-text};
+  --ev-button-alt-hover-bg: #{$ev-button-alt-hover-bg};
+
+  --color-background: #{$color-background};
+  --color-background-soft: #{$color-background-soft};
+  --color-background-mute: #{$color-background-mute};
+  --color-text: #{$color-text};
+
+  --el-card-border-color: #{$el-card-border-color};
+  --el-card-padding: #{$el-card-padding};
+  --el-switch-off-color: #{$el-switch-off-color};
+  --el-text-color-primary: #{$el-text-color-primary};
+  --el-text-color-regular: #{$el-text-color-regular};
+  --el-text-color-secondary: #{$el-text-color-secondary};
+}
+
+// 自定义背景图片：图片放 data/bg-image/，用绝对路径引用（相对路径按 HTML 所在目录解析）
+// body {
+//   background-image: url('C:/Users/xxx/AppData/Roaming/score_manager_main/data/bg-image/bgimage.jpeg');
+// }
+`
+// 首次启动写入模板文件
+const defaultScss = join(scssDir, 'custom.scss')
+if (!existsSync(defaultScss)) writeFileSync(defaultScss, SCSS_TEMPLATE, 'utf-8')
 
 // 建表 / schema 引导，首次启动不会因表不存在而崩溃
 db.exec(`
@@ -271,10 +364,21 @@ function createSubWindow(route: string): BrowserWindow {
   return win;
 }
 
+// 注册本地背景图协议 bgimg://<文件名>，dev（http）和打包（file）下都能加载，
+// 绕开 CSP 对 file:// 的限制。standard 让 URL 解析正常，secure 让它被视为安全源。
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'bgimg', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+])
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  // 背景图协议：bgimg://background.png → 数据目录 bg-image/ 下的文件
+  protocol.registerFileProtocol('bgimg', (request, callback) => {
+    const name = basename(decodeURIComponent(request.url.replace(/^bgimg:\/\//, '')))
+    callback({ path: join(bgDir, name) })
+  })
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.score.manager')
 
@@ -349,7 +453,7 @@ app.whenReady().then(() => {
         try {
           const lastInfo = JSON.parse(last.info)
           if (lastInfo && typeof lastInfo === 'object' && Number(lastInfo.id) === id) {
-            const merged = JSON.stringify({ ...lastInfo, changes })
+            const merged = JSON.stringify({ ...lastInfo, changes: (Number(lastInfo.changes) || 0) + changes })
             recDb.prepare(`UPDATE record SET info = ?, time = datetime('now','localtime') WHERE id = ?`).run(merged, last.id)
             return
           }
@@ -361,7 +465,12 @@ app.whenReady().then(() => {
     // 非结构化（添加/删除/绝对值修改等）：保留原始文本兜底
     insert.run(String(payload), Number(studentId) || 0)
   })
-  ipcMain.handle('getRecordsById', (_event, id: number) => {
+  ipcMain.handle('getRecordsById', (_event, id: number, from?: number, limits?: number) => {
+    if (typeof from === 'number' && typeof limits === 'number') {
+      const total = (recDb.prepare('SELECT COUNT(*) AS n FROM record WHERE student_id = ?').get(id) as { n: number }).n
+      const rows = recDb.prepare('SELECT * FROM record WHERE student_id = ? ORDER BY time desc LIMIT ? OFFSET ?').all(id, limits, from)
+      return { rows, total }
+    }
     return recDb.prepare('SELECT * FROM record WHERE student_id = ? ORDER BY time desc').all(id)
   })
   ipcMain.on('clearRecords', () => {
@@ -389,6 +498,44 @@ app.whenReady().then(() => {
   // 写文件（唯一新增的 on）：写入 settingsPath
   ipcMain.on('WriteFile', (_event, content: string) => {
     writeFileSync(settingsPath, content, 'utf-8')
+  })
+
+  // ===== 个性化：scss 文件列表 / 读写 / 模板下载 / 背景图选择 =====
+  ipcMain.handle('getScssFiles', () => {
+    try {
+      return readdirSync(scssDir).filter((f) => f.endsWith('.scss') || f.endsWith('.css'))
+    } catch { return [] }
+  })
+  ipcMain.handle('readScssFile', (_event, name: string) => {
+    try { return readFileSync(join(scssDir, name), 'utf-8') } catch { return '' }
+  })
+  ipcMain.on('writeScssFile', (_event, name: string, content: string) => {
+    writeFileSync(join(scssDir, name), content, 'utf-8')
+  })
+  ipcMain.handle('openScssFolder', () => {
+    shell.openPath(scssDir)
+  })
+  ipcMain.handle('downloadScssTemplate', async () => {
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: '下载 SCSS 模板',
+      defaultPath: 'custom.scss',
+      filters: [{ name: 'SCSS', extensions: ['scss'] }]
+    })
+    if (canceled || !filePath) return false
+    writeFileSync(filePath, SCSS_TEMPLATE, 'utf-8')
+    return true
+  })
+  ipcMain.handle('getBackgroundImages', () => {
+    try {
+      return readdirSync(bgDir).filter((f) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(f))
+    } catch { return [] }
+  })
+  ipcMain.handle('getBackgroundImageUrl', (_event, name: string) => {
+    if (!name) return ''
+    return `bgimg://${encodeURIComponent(name)}`
+  })
+  ipcMain.handle('openBgFolder', () => {
+    shell.openPath(bgDir)
   })
 
   // 导入 Excel 名单：接收前端传来的文件字节流 → 解析 → 批量入库

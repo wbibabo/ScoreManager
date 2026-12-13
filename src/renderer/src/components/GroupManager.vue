@@ -156,10 +156,10 @@ async function moveStudent(id: number, val: string) {
   ElMessage.success(name ? `已移入「${name}」` : '已移出小组')
 }
 
-// 已分组学生的加减分（与主页一致，走 updateScore，支持负分）
+// 已分组学生的加减分（走 JSON 加减分记录，支持合并）
 async function adjust(student: any, delta: number) {
-  const next = Number(student.score) + delta
-  await Data.updateScore(student.id, next)
+  if (delta > 0) await Data.addScoreById(student.id, delta)
+  else if (delta < 0) await Data.removeScoreById(student.id, -delta)
 }
 
 // 圆形按钮：移出小组（确认方式由设置决定）

@@ -27,3 +27,5 @@ app.mount('#app')
 // 启动时读取设置并恢复界面缩放（统一走 settingsStore）
 const settings = useSettingsStore(piana)
 settings.load().then(() => settings.applyZoom())
+// 启动时编译并注入自定义样式（只编译一次）
+import('./customStyle').then((m) => m.applyCustomStyle())

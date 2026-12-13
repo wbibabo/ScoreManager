@@ -14,7 +14,7 @@
     align-items: flex-start;
     align-content: flex-start;
 }#app{
-    margin: 10px;
+    margin: 0px;
 }.flex-center{
     display: flex;
     justify-content: center;

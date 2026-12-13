@@ -1,4 +1,5 @@
 <template>
+  <header-bar />
   <el-container>
     <el-header>
       <div class="flex-tab">
@@ -92,6 +93,7 @@ import { useRouter } from 'vue-router';
 import { Expand, Fold } from '@element-plus/icons-vue';
 import { studentsInfo } from '@renderer/store/store'
 import { useSettingsStore } from '@renderer/store/settingsStore'
+import HeaderBar from './HeaderBar.vue'
 const leftCol = ref(false)
 const rightCol = ref(false)
 const drawer=reactive({
@@ -208,4 +210,5 @@ const openInNewWindow = (route?: string) => {
   background: none;
   border: none;
 }
+
 </style>

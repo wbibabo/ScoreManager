@@ -17,6 +17,7 @@ import Settings from './components/Settings.vue'
 import Random from './components/Random.vue'
 import Tasks from './components/Tasks.vue'
 import Rocord from './components/Rocord.vue'
+import BackupSettings from './components/BackupSettings.vue'
 import { useSettingsStore } from './store/settingsStore'
 
 // 不含 Layout：按 hash 直接挂载单个组件
@@ -28,7 +29,8 @@ const routes: Record<string, Component> = {
   '#/settings': Settings,
   '#/random': Random,
   '#/tasks': Tasks,
-  '#/record': Rocord
+  '#/record': Rocord,
+  '#/backup': BackupSettings
 }
 const Comp = routes[location.hash] ?? Home
 const pinia = createPinia()
@@ -45,3 +47,4 @@ app.mount('#app')
 // 恢复界面缩放，与主窗口保持一致
 const settings = useSettingsStore(pinia)
 settings.load().then(() => settings.applyZoom())
+import('./customStyle').then((m) => m.applyCustomStyle())

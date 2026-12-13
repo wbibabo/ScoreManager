@@ -20,17 +20,16 @@
         </div>
     </el-scrollbar>
     <el-dialog v-model="RecordsVisible" title="记录查询" transition="dialog-scale">
-        <div style="height: 400px;">
-            <el-auto-resizer>
-                <template #default="{ height, width }">
-                    <el-table-v2 :columns="columns" :data="RecordsStudent" :width="width" :height="height">
-                        <template #empty>
-                            <el-empty description="暂无记录" />
-                        </template>
-                    </el-table-v2>
-                </template>
-            </el-auto-resizer>
-        </div>
+        <el-table :data="RecordsStudent" v-loading="RecordsLoading" height="400" stripe size="small">
+            <el-table-column prop="id" label="ID" width="90" />
+            <el-table-column prop="info" label="信息" min-width="220" />
+            <el-table-column prop="time" label="时间" width="180" />
+            <template #empty>
+                <el-empty description="暂无记录" />
+            </template>
+        </el-table>
+        <el-pagination background layout="prev, pager, next" :page-size="recordsPageSize" :total="recordsTotal"
+            @current-change="handleRecordsPageChange" style="margin-top:10px;justify-content:flex-end" />
         <template #footer>
             <div class="dialog-footer">
                 <el-button type="primary" @click="RecordsVisible = false">关闭</el-button>
@@ -64,19 +63,51 @@ const Records = useRecordStore()
 const Data = studentsInfo()
 
 async function adjust(student: any, delta: number) {
-    const next = Number(student.score) + delta
-    await Data.updateScore(student.id, next)
+    if (delta > 0) await Data.addScoreById(student.id, delta)
+    else if (delta < 0) await Data.removeScoreById(student.id, -delta)
 }
 
 const RecordsVisible = ref(false)
-const RecordsStudent = ref([])
-const columns = [
-    { key: 'id', dataKey: 'id', title: 'ID', width: 180 },
-    { key: 'info', dataKey: 'info', title: '信息', width: 180 },
-    { key: 'time', dataKey: 'time', title: '时间', width: 180 }
-]
+const RecordsStudent = ref<any[]>([])
+const RecordsLoading = ref(false)
+const recordsPageSize = 20
+const recordsTotal = ref(0)
+const recordsPage = ref(1)
+const recordsStudentId = ref(0)
+// JSON 记录显示成「学号X 加分 +N 原积分 M」；非 JSON 原样显示
+const formatRecordInfo = (raw: any): string => {
+    if (typeof raw !== 'string') return String(raw ?? '')
+    try {
+        const obj = JSON.parse(raw)
+        if (obj && typeof obj === 'object' && 'changes' in obj) {
+            const id = obj.id ?? '-'
+            const changes = Number(obj.changes) || 0
+            const action = changes >= 0 ? '加分' : '减分'
+            const value = changes >= 0 ? `+${changes}` : String(changes)
+            return `学号${id} ${action} ${value} 原积分 ${obj['before-change'] ?? '-'}`
+        }
+    } catch { /* 非 JSON：原样显示 */ }
+    return raw
+}
+const loadRecordsByPage = async () => {
+    RecordsLoading.value = true
+    try {
+        const res: any = await Records.getRecordsById(recordsStudentId.value, recordsPage.value, recordsPageSize)
+        recordsTotal.value = res?.total ?? 0
+        const rows = Array.isArray(res?.rows) ? res.rows : []
+        RecordsStudent.value = rows.map((r: any) => ({ ...r, info: formatRecordInfo(r.info) }))
+    } finally {
+        RecordsLoading.value = false
+    }
+}
+const handleRecordsPageChange = (p: number) => {
+    recordsPage.value = p
+    loadRecordsByPage()
+}
 const handleOnAvatarClick = async i => {
-    RecordsStudent.value = await Records.getRecordsById(i)
+    recordsStudentId.value = i
+    recordsPage.value = 1
+    await loadRecordsByPage()
     RecordsVisible.value = true
 }
 

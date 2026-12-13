@@ -8,7 +8,9 @@ const DEFAULTS = {
   groupLeaderboard: true,
   removeConfirm: 'popconfirm' as RemoveConfirm,
   reuseWindow: true,
-  backupInterval: 24
+  backupInterval: 24,
+  selectedScss: 'custom.scss',
+  selectedBackground: ''
 }
 
 export const BACKUP_INTERVAL_OPTIONS = [1, 6, 12, 24, 48]
@@ -19,6 +21,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const removeConfirm = ref<RemoveConfirm>(DEFAULTS.removeConfirm)
   const reuseWindow = ref(DEFAULTS.reuseWindow)
   const backupInterval = ref(DEFAULTS.backupInterval)
+  const selectedScss = ref(DEFAULTS.selectedScss)
+  const selectedBackground = ref(DEFAULTS.selectedBackground)
   const loaded = ref(false)
 
   async function load() {
@@ -42,6 +46,12 @@ export const useSettingsStore = defineStore('settings', () => {
         if (BACKUP_INTERVAL_OPTIONS.includes(parsed.backupInterval)) {
           backupInterval.value = parsed.backupInterval
         }
+        if (typeof parsed.selectedScss === 'string' && parsed.selectedScss) {
+          selectedScss.value = parsed.selectedScss
+        }
+        if (typeof parsed.selectedBackground === 'string') {
+          selectedBackground.value = parsed.selectedBackground
+        }
       } catch {
         // settings.json 损坏，用默认值
       }
@@ -61,7 +71,9 @@ export const useSettingsStore = defineStore('settings', () => {
         groupLeaderboard: groupLeaderboard.value,
         removeConfirm: removeConfirm.value,
         reuseWindow: reuseWindow.value,
-        backupInterval: backupInterval.value
+        backupInterval: backupInterval.value,
+        selectedScss: selectedScss.value,
+        selectedBackground: selectedBackground.value
       })
     )
   }
@@ -78,6 +90,8 @@ export const useSettingsStore = defineStore('settings', () => {
     removeConfirm,
     reuseWindow,
     backupInterval,
+    selectedScss,
+    selectedBackground,
     loaded,
     load,
     applyZoom,

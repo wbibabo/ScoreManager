@@ -10,6 +10,16 @@ declare global {
       GetFile: () => Promise<string>
       WriteFile: (content: string) => void
       openWindow: (route: string, reuse: boolean) => Promise<void>
+      // 个性化：SCSS 样式
+      getScssFiles: () => Promise<string[]>
+      readScssFile: (name: string) => Promise<string>
+      writeScssFile: (name: string, content: string) => void
+      openScssFolder: () => Promise<void>
+      downloadScssTemplate: () => Promise<boolean>
+      // 个性化：背景图片
+      getBackgroundImages: () => Promise<string[]>
+      getBackgroundImageUrl: (name: string) => Promise<string>
+      openBgFolder: () => Promise<void>
       db: {
         SQLExec: (sql: string) => Promise<any>
       }

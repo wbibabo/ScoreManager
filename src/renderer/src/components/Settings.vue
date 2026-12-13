@@ -62,34 +62,46 @@
                   </div>
                   <el-button type="danger" @click="handleOnClean('all')">恢复</el-button>
                 </div>
-                <h3 style="margin-top: 24px;">数据备份</h3>
-                <p class="settings-hint">备份学生数据到 backup 目录，自动备份会清理一周以前的文件。</p>
+                <BackupSettings />
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="个性化">
+              <div class="settings-content">
+                <h3>自定义样式</h3>
+                <p class="settings-hint">选择数据目录 scss/ 下的样式文件，启动时编译注入，修改后需重启生效。</p>
                 <div class="setting-row column">
                   <div class="setting-info">
-                    <span class="setting-label">自动备份间隔</span>
-                    <span class="setting-desc">启动与运行期间按此间隔自动备份（小时）</span>
+                    <span class="setting-label">样式文件</span>
+                    <span class="setting-desc">数据目录 data/scss/ 下的 .scss 文件</span>
                   </div>
-                  <el-select v-model="settings.backupInterval" style="width: 120px" @change="settings.save">
-                    <el-option v-for="h in backupIntervalOptions" :key="h" :label="`${h} 小时`" :value="h" />
-                  </el-select>
-                </div>
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <span class="setting-label">手动备份</span>
-                    <span class="setting-desc">立即备份一次当前学生数据</span>
-                  </div>
-                  <el-button type="primary" @click="handleBackupNow">备份</el-button>
-                </div>
-                <div class="setting-row column">
-                  <div class="setting-info">
-                    <span class="setting-label">恢复备份</span>
-                    <span class="setting-desc">从备份恢复学生数据，完成后需手动重启应用</span>
-                  </div>
-                  <div style="display: flex; gap: 8px; width: 100%;">
-                    <el-select v-model="selectedBackup" placeholder="选择备份文件" style="flex: 1;">
-                      <el-option v-for="b in backups" :key="b.file" :label="formatBackupLabel(b)" :value="b.file" />
+                  <div style="display: flex; gap: 8px; margin-top: 12px;">
+                    <el-select v-model="settings.selectedScss" placeholder="选择样式文件" style="flex: 1;" @change="settings.save">
+                      <el-option v-for="f in scssFiles" :key="f" :label="f" :value="f" />
                     </el-select>
-                    <el-button type="danger" :disabled="!selectedBackup" @click="handleRestoreBackup">恢复</el-button>
+                    <el-button @click="handleOpenScssFolder">打开文件夹</el-button>
+                    <el-button @click="handleDownloadTemplate">下载模板</el-button>
+                  </div>
+                </div>
+                <div class="setting-row column">
+                  <div class="setting-info">
+                    <span class="setting-label">编辑样式</span>
+                    <span class="setting-desc">直接编辑选中的文件，保存后需重启生效</span>
+                  </div>
+                  <el-input v-model="scssContent" type="textarea" :rows="10" style="margin-top: 12px;" />
+                  <el-button size="small" style="margin-top: 8px;" @click="handleSaveScss">保存样式</el-button>
+                </div>
+                <h3 style="margin-top: 24px;">自定义背景图片</h3>
+                <div class="setting-row column">
+                  <div class="setting-info">
+                    <span class="setting-label">背景图片</span>
+                    <span class="setting-desc">data/bg-image/ 下的图片，选中即时生效（留空则无背景）</span>
+                  </div>
+                  <div style="display: flex; gap: 8px; margin-top: 12px;">
+                    <el-select v-model="settings.selectedBackground" placeholder="不使用背景" clearable style="flex: 1;" @change="onBackgroundChange">
+                      <el-option v-for="f in backgroundImages" :key="f" :label="f" :value="f" />
+                    </el-select>
+                    <el-button @click="handleOpenBgFolder">打开目录</el-button>
                   </div>
                 </div>
               </div>
@@ -106,25 +118,15 @@
             </div>
           </template>
         </el-dialog>
-        <Teleport to="body">
-          <el-dialog v-model="restartDialog" title="请重启应用" width="420px" :close-on-click-modal="false"
-            :close-on-press-escape="false" :show-close="false" align-center>
-            <span>数据已恢复，请手动关闭并重新打开应用后生效。</span>
-            <template #footer>
-              <div class="dialog-footer">
-                <el-button type="primary" @click="handleQuitApp">退出应用</el-button>
-              </div>
-            </template>
-          </el-dialog>
-        </Teleport>
       </el-scrollbar>
     </template>
   </el-auto-resizer>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, reactive, ref } from 'vue'
-import { useSettingsStore, BACKUP_INTERVAL_OPTIONS, type RemoveConfirm } from '@renderer/store/settingsStore'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useSettingsStore, type RemoveConfirm } from '@renderer/store/settingsStore'
+import BackupSettings from './BackupSettings.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 // 和 FloatButton.html 一致：nodeIntegration + contextIsolation=false 下直接用原生 require，
@@ -138,51 +140,47 @@ const dangerDialogThen = ref(() => { })
 const dangerDialog = ref(false);
 const settings = useSettingsStore()
 
-// ===== 数据备份 =====
-type BackupEntry = { file: string; time: number; auto: boolean }
-const backupIntervalOptions = BACKUP_INTERVAL_OPTIONS
-const backups = ref<BackupEntry[]>([])
-const selectedBackup = ref('')
-const restartDialog = ref(false)
-
-const handleQuitApp = () => {
-  ipcRenderer.send('quitApp')
-}
-
-const formatBackupLabel = (b: BackupEntry) => {
-  const d = new Date(b.time)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())} ${b.auto ? '自动' : '手动'}`
-}
-
-const loadBackups = async () => {
-  backups.value = await ipcRenderer.invoke('getBackups')
-  // 选中项若已不存在则清空
-  if (selectedBackup.value && !backups.value.some((b) => b.file === selectedBackup.value)) {
-    selectedBackup.value = ''
+// ===== 个性化 =====
+const scssFiles = ref<string[]>([])
+const scssContent = ref('')
+const loadScssFiles = async () => {
+  scssFiles.value = await window.api.getScssFiles()
+  if (settings.selectedScss && !scssFiles.value.includes(settings.selectedScss)) {
+    settings.selectedScss = scssFiles.value[0] ?? ''
+  }
+  if (settings.selectedScss) {
+    scssContent.value = await window.api.readScssFile(settings.selectedScss)
   }
 }
-
-const handleBackupNow = async () => {
-  const res = await ipcRenderer.invoke('backupNow')
-  if (res.ok) {
-    ElMessage.success('备份成功')
-    loadBackups()
-  } else {
-    ElMessage.error(`备份失败：${res.error}`)
+watch(() => settings.selectedScss, async (name) => {
+  if (name) scssContent.value = await window.api.readScssFile(name)
+})
+const handleSaveScss = () => {
+  window.api.writeScssFile(settings.selectedScss, scssContent.value)
+  ElMessage.success('已保存，重启后生效')
+}
+const handleOpenScssFolder = () => {
+  window.api.openScssFolder()
+}
+const handleDownloadTemplate = async () => {
+  const ok = await window.api.downloadScssTemplate()
+  if (ok) ElMessage.success('模板已下载')
+}
+const backgroundImages = ref<string[]>([])
+const loadBackgroundImages = async () => {
+  backgroundImages.value = await window.api.getBackgroundImages()
+  if (settings.selectedBackground && !backgroundImages.value.includes(settings.selectedBackground)) {
+    settings.selectedBackground = ''
+    settings.save()
   }
 }
-
-const handleRestoreBackup = () => {
-  ElMessageBox.confirm('恢复后当前学生数据将被覆盖，确定继续吗？', '警告', {
-    confirmButtonText: '确定恢复',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
-    const res = await ipcRenderer.invoke('restoreBackup', selectedBackup.value)
-    if (res.ok) restartDialog.value = true
-    else ElMessage.error(`恢复失败：${res.error}`)
-  }).catch(() => { })
+const handleOpenBgFolder = () => {
+  window.api.openBgFolder()
+}
+const onBackgroundChange = async () => {
+  settings.save()
+  const { applyBackground } = await import('@renderer/customStyle')
+  await applyBackground()
 }
 const confirmOptions: { label: string; value: RemoveConfirm }[] = [
   { label: '全屏确认', value: 'fullscreen' },
@@ -217,7 +215,10 @@ const handleOnClean = (type: string) => {
         settings.reuseWindow = true
         settings.applyZoom()
         ipcRenderer.send('cleanall')
-        restartDialog.value = true
+        ElMessageBox.alert('已恢复出厂设置，请手动关闭并重新打开应用后生效。', '请重启应用', {
+          confirmButtonText: '知道了',
+          type: 'warning'
+        })
       })
     }
   }
@@ -225,7 +226,8 @@ const handleOnClean = (type: string) => {
 onMounted(async () => {
   await settings.load()
   settings.applyZoom()
-  loadBackups()
+  loadScssFiles()
+  loadBackgroundImages()
 })
 </script>
 
