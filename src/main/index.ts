@@ -315,6 +315,13 @@ function createWindow(): BrowserWindow {
   mainWindow.on('close', () => {
     FB.close()
   })
+
+  // Windows 关机/重启/注销：before-quit 不一定触发，用窗口的 session-end 兜底关库
+  // 该事件无法阻止系统关机，只能同步关闭连接让数据落盘（重复 close 用 try 吞掉）
+  mainWindow.on('session-end', () => {
+    try { db.close() } catch { /* 已关闭 */ }
+    try { recDb.close() } catch { /* 已关闭 */ }
+  })
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
@@ -388,7 +395,6 @@ app.whenReady().then(() => {
   // 数据备份：启动时检查一次，之后每分钟判断一次是否到间隔
   runAutoBackupIfDue()
   setInterval(runAutoBackupIfDue, 60 * 1000)
-
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
@@ -607,9 +613,13 @@ app.whenReady().then(() => {
   })
 
   // 退出前关闭数据库连接
-  app.on('before-quit', () => {
+  app.on('before-quit', (e) => {
+    e.preventDefault() // 先阻止退出，等数据库关闭后再退出
     try { db.close() } catch { /* 恢复备份时已关闭 */ }
+    try { recDb.close() } catch { /* 恢复备份时已关闭 */ }
+    app.exit(0) // 退出应用
   })
+
   createWindow()
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
