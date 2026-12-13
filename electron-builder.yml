@@ -18,6 +18,14 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+  # 关闭一键安装，使用安装向导（allowToChangeInstallationDirectory 要求 oneClick 为 false）
+  oneClick: false
+  # 允许用户在安装向导中选择安装目录
+  allowToChangeInstallationDirectory: true
+  # 为当前用户安装（perMachine 为 true 时无法自定义目录）
+  perMachine: false
+  # 创建开始菜单快捷方式
+  createStartMenuShortcut: true
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
