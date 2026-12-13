@@ -122,7 +122,7 @@ const grouped = computed(() => {
   }
   const realGroups = [...map.entries()]
     .map(([name, members]) => {
-      const sorted = [...members].sort((a, b) => b.score - a.score || a.id - b.id)
+      const sorted = [...members].sort((a, b) => a.id - b.id)
       const total = sorted.reduce((sum, s) => sum + (Number(s.score) || 0), 0)
       return {
         name,

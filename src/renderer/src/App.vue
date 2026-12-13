@@ -58,7 +58,11 @@
           </div>
         </el-card>
       </el-aside>
-      <el-main class="float-card" style="overflow: hidden;"><router-view /></el-main>
+      <el-main class="float-card" style="overflow: hidden;">
+        <keep-alive>
+          <router-view />
+        </keep-alive>
+      </el-main>
       <el-aside v-if="rightCol&&WindowWidth>=1000" class="float-card">
 
         <el-scrollbar height="100%">
