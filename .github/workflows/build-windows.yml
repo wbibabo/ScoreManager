@@ -14,7 +14,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12.18.0
+          version: 12.29.0
           run_install: false
 
       - name: Use Node.js 24.x
@@ -38,3 +38,4 @@ jobs:
           name: score-manager-windows
           path: dist/
           if-no-files-found: error
+          branch: builds
