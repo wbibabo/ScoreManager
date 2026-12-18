@@ -2,11 +2,9 @@ name: Build Linux
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release version (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -35,19 +33,38 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Linux
-        run: pnpm run build && pnpm exec electron-builder --linux AppImage
+        run: pnpm run build:linux
 
-      - name: Upload Linux
-        uses: actions/upload-artifact@v4
-        with:
-          name: score-manager-linux
-          path: dist/*.AppImage
-          if-no-files-found: error
-
-      - name: Upload Linux to Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.version }}
-          files: dist/*.AppImage
+      - name: Publish Linux installers to GitHub Release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 查找 dist 目录下的常见 Linux 安装包
+          # 包含 AppImage, deb, rpm, tar.gz 等
+          mapfile -t assets < <(find dist -maxdepth 1 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.tar.gz" \))
+
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo " No Linux installer found in dist."
+            exit 1
+          fi
+
+          echo " Found assets to upload:"
+          printf '%s\n' "${assets[@]}"
+
+          tag="linux-build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          
+          # 使用 gh release create 上传所有找到的文件
+          gh release create "$tag" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Linux build $GITHUB_RUN_NUMBER" \
+            --notes 'Automated Linux installer build (AppImage, deb, rpm, etc.).' \
+            --prerelease
+            
+          if [ $? -ne 0 ]; then
+            echo " Unable to publish the Linux installers to GitHub Releases."
+            exit 1
+          fi
+          
+          echo " Successfully published to GitHub Releases!"
