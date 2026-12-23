@@ -4,153 +4,130 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号 (例如: v1.0.0)'
+        description: '版本号 (例如: V1.0.1)'
         required: true
         type: string
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-linux:
     name: Build Linux
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
           run_install: false
-
-      - name: Use Node.js 24.x
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
           cache: pnpm
-
-      - name: Fix lock file
-        run: pnpm install --lockfile-only
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build Linux
-        run: pnpm run build:linux
-
-      - name: Prepare artifacts directory
-        run: |
-          mkdir -p releasesList/${{ inputs.version }}
-          # 复制 Linux 构建产物
-          find dist -maxdepth 1 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.tar.gz" \) \
-            -exec cp {} releasesList/${{ inputs.version }}/ \;
-          
-          if [ -z "$(ls -A releasesList/${{ inputs.version }}/)" ]; then
-            echo "No Linux installer found."
-            exit 1
-          fi
-          
-          echo "Linux assets prepared:"
-          ls -la releasesList/${{ inputs.version }}/
-
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:linux
+      - uses: actions/upload-artifact@v4
         with:
           name: linux-build
-          path: releasesList/${{ inputs.version }}/*
-          retention-days: 1
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.tar.gz
+          retention-days: 7
 
   build-windows:
     name: Build Windows
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
           run_install: false
-
-      - name: Use Node.js 24.x
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
           cache: pnpm
-
-      - name: Fix lock file
-        run: pnpm install --lockfile-only
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build Windows
-        run: pnpm run build:win
-
-      - name: Prepare artifacts directory
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "releasesList/${{ inputs.version }}"
-          
-          $files = Get-ChildItem -LiteralPath 'dist' -File | Where-Object { 
-            $_.Name -match '\.(exe|msi|zip)$' -or $_.Name -match 'setup' -or $_.Name -match 'installer'
-          }
-          
-          if ($files.Count -eq 0) {
-            throw "No Windows installer found in dist."
-          }
-          
-          $files | ForEach-Object { Copy-Item $_.FullName "releasesList/${{ inputs.version }}/" }
-          echo "Windows assets prepared:"
-          Get-ChildItem "releasesList/${{ inputs.version }}/" | Format-Table
-
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:win
+      - uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: releasesList/${{ inputs.version }}/*
-          retention-days: 1
+          path: |
+            dist/*-setup.exe
+            dist/*-installer.exe
+            dist/*.msi
+            dist/*.zip
+            dist/*.blockmap
+          retention-days: 7
 
-  generate-info-and-commit:
-    name: Generate info.md and Commit
+  generate-manifest:
+    name: Generate manifest.json
     needs: [build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          path: releasesList/${{ inputs.version }}
+          path: dist
 
-      - name: Generate info.md
+      - name: Generate manifest.json
         run: |
           mkdir -p releasesList/${{ inputs.version }}
           
+          # 扫描所有产物，生成 json（key=原名, value=原名默认值）
+          cat > releasesList/${{ inputs.version }}/manifest.json << EOF
+          {
+            "_info": {
+              "version": "${{ inputs.version }}",
+              "build_time": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')",
+              "run_id": "${{ github.run_id }}",
+              "status": "pending"
+            },
+            "files": {
+          EOF
+          
+          # 收集所有文件名
+          first=true
+          find dist -type f -not -name "manifest.json" | sort | while read f; do
+            basename "$f" | sed 's/"/\\"/g' | awk -v sep="$first" '{
+              if (sep == "true") printf "    \"%s\": \"%s\"", $0, $0
+              else printf ",\n    \"%s\": \"%s\"", $0, $0
+            }'
+            first=false
+          done >> releasesList/${{ inputs.version }}/manifest.json
+          
+          cat >> releasesList/${{ inputs.version }}/manifest.json << EOF
+
+            }
+          }
+          EOF
+          
           # 生成 info.md
-          cat > releasesList/${{ inputs.version }}/info.md << 'EOF'
+          cat > releasesList/${{ inputs.version }}/info.md << EOF
           # 版本 ${{ inputs.version }}
-          
+
           发布时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
-          
+
           ## 此次更改：
           - 修复了一些已知问题
           EOF
           
-          echo "Generated info.md:"
-          cat releasesList/${{ inputs.version }}/info.md
+          echo "=== manifest.json ==="
+          cat releasesList/${{ inputs.version }}/manifest.json
 
-      - name: Commit and Push
+      - name: Commit manifest
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          
-          git add releasesList/${{ inputs.version }}/
-          git commit -m "chore: add build artifacts for ${{ inputs.version }}"
+          git add releasesList/${{ inputs.version }}/manifest.json
+          git add releasesList/${{ inputs.version }}/info.md
+          git commit -m "chore: add build manifest for ${{ inputs.version }}"
           git push
