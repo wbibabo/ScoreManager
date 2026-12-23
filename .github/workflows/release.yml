@@ -4,71 +4,77 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号 (需与 dispatcher 一致)'
+        description: '版本号'
         required: true
         type: string
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   publish-release:
-    name: Publish to GitHub Release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Validate manifest
+      - name: Read run_id from manifest
+        id: meta
         run: |
           manifest="releasesList/${{ inputs.version }}/manifest.json"
-          
           if [ ! -f "$manifest" ]; then
-            echo "manifest.json not found!"
+            echo "❌ manifest.json not found!"
             exit 1
           fi
-          
-          status=$(jq -r '._info.status' "$manifest")
-          if [ "$status" != "ready" ]; then
-            echo "status is '$status', not 'ready'. Please edit manifest.json and set _info.status to 'ready'."
-            exit 1
-          fi
-          
-          echo "Manifest validated."
+          # 去掉引号，纯数字
+          run_id=$(jq -r '._info.run_id' "$manifest")
+          echo "run_id=$run_id"
+          echo "run_id=$run_id" >> $GITHUB_OUTPUT
 
-      - name: Download artifacts from Dispatcher run
+      - name: Download linux-build
         uses: actions/download-artifact@v4
         with:
-          path: dist
+          name: linux-build
+          path: dist-linux
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: $(jq -r '._info.run_id' releasesList/${{ inputs.version }}/manifest.json)
+          run-id: ${{ steps.meta.outputs.run_id }}
         continue-on-error: true
 
-      - name: Rename and collect files
+      - name: Download windows-build
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: dist-windows
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ steps.meta.outputs.run_id }}
+        continue-on-error: true
+
+      - name: Rename by manifest and upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p upload
-          
-          # 读取 manifest 中的 files 映射
           manifest="releasesList/${{ inputs.version }}/manifest.json"
           
-          # 遍历所有构建产物，按 json 映射重命名
-          find dist -type f | while read src; do
+          # 按 json 映射重命名
+          for src in $(find dist-linux dist-windows -type f 2>/dev/null); do
             basename=$(basename "$src")
-            # 从 json 中查找映射后的名字，找不到就用原名
             newname=$(jq -r ".files[\"$basename\"] // \"$basename\"" "$manifest")
             cp "$src" "upload/$newname"
-            echo "$basename -> $newname"
+            echo "✅ $basename → $newname"
           done
           
           echo "=== Files to upload ==="
           ls -lh upload/
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
+          
+          # 上传到 Release（正式版，非 prerelease）
           mapfile -t assets < <(find upload -maxdepth 1 -type f)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "❌ No files!"
+            exit 1
+          fi
           
           gh release create "${{ inputs.version }}" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
@@ -76,4 +82,4 @@ jobs:
             --title "Release ${{ inputs.version }}" \
             --notes-file "releasesList/${{ inputs.version }}/info.md"
           
-          echo "Release ${{ inputs.version }} published!"
+          echo "✅ Release ${{ inputs.version }} published!"
