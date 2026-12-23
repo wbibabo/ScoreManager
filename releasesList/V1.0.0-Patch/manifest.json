@@ -3,7 +3,7 @@
     "version": "V1.0.0-Patch",
     "build_time": "2026-12-23T11:48:17Z",
     "run_id": "51324071089",
-    "status": "pending"
+    "status": "ready"
   },
   "files": {
     "score_manager_main-1.0.0.AppImage": "score_manager_main-amd64.AppImage",
