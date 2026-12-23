@@ -1,0 +1,15 @@
+{
+  "_info": {
+    "version": "V1.0.0-Patch",
+    "build_time": "2026-12-23T11:48:17Z",
+    "run_id": "51324071089",
+    "status": "pending"
+  },
+  "files": {
+    "score_manager_main-1.0.0.AppImage": "score_manager_main-1.0.0.AppImage",
+    "score_manager_main_1.0.0_amd64.deb": "score_manager_main_1.0.0_amd64.deb",
+    "score_manager_main-1.0.0-setup.exe": "score_manager_main-1.0.0-setup.exe",
+    "score_manager_main-1.0.0-setup.exe.blockmap": "score_manager_main-1.0.0-setup.exe.blockmap",
+    "score_manager_main-installer.exe": "score_manager_main-installer.exe"
+  }
+}
