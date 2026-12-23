@@ -1,0 +1,71 @@
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号 (例如: v1.0.0，需与 dispatcher 构建的版本一致)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    name: Publish to GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify version directory exists
+        run: |
+          if [ ! -d "releasesList/${{ inputs.version }}" ]; then
+            echo " Error: releasesList/${{ inputs.version }} not found!"
+            echo "Please run the Build All (Dispatcher) workflow first with version ${{ inputs.version }}."
+            exit 1
+          fi
+          
+          echo " Found artifacts directory:"
+          ls -la releasesList/${{ inputs.version }}/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 收集所有构建产物（排除 info.md）
+          mapfile -t assets < <(find releasesList/${{ inputs.version }} -maxdepth 1 -type f ! -name "info.md")
+          
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo " No assets found to upload."
+            exit 1
+          fi
+          
+          echo " Assets to upload:"
+          printf '%s\n' "${assets[@]}"
+          
+          # 读取 info.md 作为 release notes（如果存在）
+          if [ -f "releasesList/${{ inputs.version }}/info.md" ]; then
+            notes_file="releasesList/${{ inputs.version }}/info.md"
+            gh release create "${{ inputs.version }}" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Release ${{ inputs.version }}" \
+              --notes-file "$notes_file"
+          else
+            gh release create "${{ inputs.version }}" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Release ${{ inputs.version }}" \
+              --notes 'Automated release build.'
+          fi
+          
+          if [ $? -ne 0 ]; then
+            echo " Failed to create release."
+            exit 1
+          fi
+          
+          echo " Successfully published release ${{ inputs.version }}!"
