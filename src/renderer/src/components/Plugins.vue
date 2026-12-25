@@ -7,7 +7,7 @@
             <el-button type="primary" icon="Upload" :loading="installing" @click="handleInstallFile">
               安装插件
             </el-button>
-            <el-button icon="FolderOpened" @click="window.api.pluginOpenFolder()">打开插件目录</el-button>
+            <el-button icon="FolderOpened" @click="handleOpenFolder">打开插件目录</el-button>
             <el-button icon="Refresh" @click="loadPlugins">刷新</el-button>
             <span class="plugin-count">共 {{ plugins.length }} 个插件</span>
           </div>
@@ -76,6 +76,10 @@ const readmeVisible = computed({
 
 const loadPlugins = async () => {
   plugins.value = await window.api.pluginList()
+}
+
+const handleOpenFolder = () => {
+  window.api.pluginOpenFolder()
 }
 
 const handleInstallFile = async () => {
