@@ -8,6 +8,7 @@ import Settings from './Settings.vue'
 import Random from './Random.vue'
 import Tasks from './Tasks.vue'
 import Rocord from './Rocord.vue'
+import Plugins from './Plugins.vue'
 
 const routes= [
   {
@@ -48,6 +49,11 @@ const routes= [
     path: '/record',
     name: '积分记录',
     component: Rocord
+  },
+  {
+    path: '/plugins',
+    name: '插件管理',
+    component: Plugins
   }
 ]
 

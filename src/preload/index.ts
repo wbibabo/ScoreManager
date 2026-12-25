@@ -19,7 +19,17 @@ const api = {
   openBgFolder: () => ipcRenderer.invoke('openBgFolder'),
   db: {
     SQLExec: (sql: string) => ipcRenderer.invoke('SQLExec', sql)
-  }
+  },
+  // 插件管理
+  pluginList: () => ipcRenderer.invoke('plugin:list'),
+  pluginGetDir: () => ipcRenderer.invoke('plugin:getDir'),
+  pluginOpenFolder: () => ipcRenderer.invoke('plugin:openFolder'),
+  pluginInstall: (buffer: ArrayBuffer | Uint8Array) => ipcRenderer.invoke('plugin:install', buffer),
+  pluginInstallFile: () => ipcRenderer.invoke('plugin:installFile'),
+  pluginUninstall: (pkgName: string) => ipcRenderer.invoke('plugin:uninstall', pkgName),
+  pluginSetEnabled: (pkgName: string, enabled: boolean) =>
+    ipcRenderer.invoke('plugin:setEnabled', pkgName, enabled),
+  pluginOpen: (pkgName: string) => ipcRenderer.invoke('plugin:open', pkgName)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

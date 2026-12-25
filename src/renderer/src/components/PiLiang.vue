@@ -88,14 +88,17 @@ const RemoScore = () => {
             </el-button-group>
         </div>
     </div>
-    <div style="margin-top: 10px;" class="card-panel">
+    <div style="margin-top: 10px;">
         <el-scrollbar height="100%" :always="true">
-            <el-checkbox-group v-model="sel">
-                <el-checkbox v-for="name in pinia.studentsScore" :key="name.id" :value="name.id" size="large"
-                    :border="true"><span style="text-align: center;">{{ name.name }}</span><el-tag type="primary"
-                        style="position: absolute;right: 10px;bottom: 50%;transform: translate(0px,50%);">{{ name.score
-                        }}</el-tag></el-checkbox>
-            </el-checkbox-group>
+            <div class="card">
+                <el-checkbox-group v-model="sel">
+                    <el-checkbox v-for="name in pinia.studentsScore" :key="name.id" :value="name.id" size="large"
+                        :border="true"><span style="text-align: center;">{{ name.name }}</span><el-tag type="primary"
+                            style="position: absolute;right: 10px;bottom: 50%;transform: translate(0px,50%);">{{
+                                name.score
+                            }}</el-tag></el-checkbox>
+                </el-checkbox-group>
+            </div>
         </el-scrollbar>
     </div>
 </template>

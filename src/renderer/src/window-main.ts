@@ -18,6 +18,7 @@ import Random from './components/Random.vue'
 import Tasks from './components/Tasks.vue'
 import Rocord from './components/Rocord.vue'
 import BackupSettings from './components/BackupSettings.vue'
+import Plugins from './components/Plugins.vue'
 import { useSettingsStore } from './store/settingsStore'
 
 // 不含 Layout：按 hash 直接挂载单个组件
@@ -30,7 +31,8 @@ const routes: Record<string, Component> = {
   '#/random': Random,
   '#/tasks': Tasks,
   '#/record': Rocord,
-  '#/backup': BackupSettings
+  '#/backup': BackupSettings,
+  '#/plugins': Plugins
 }
 const Comp = routes[location.hash] ?? Home
 const pinia = createPinia()
