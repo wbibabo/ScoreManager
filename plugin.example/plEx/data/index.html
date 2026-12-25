@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高级批量管理</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; overflow: hidden; font-family: system-ui, -apple-system, 'Microsoft YaHei', sans-serif; font-size: 13px; color: #1f2937; }
+        .app { display: flex; flex-direction: column; height: 100%; background: #f6f8fb; }
+        .bar { height: 40px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background-color: oklch(70.7% 0.022 261.325); color: #fff; -webkit-app-region: drag; user-select: none; flex-shrink: 0; }
+        .bar-title { font-size: 14px; font-weight: 600; }
+        .bar-sub { font-size: 12px; opacity: 0.85; }
+        .panel { padding: 12px 16px; background: #fff; border-bottom: 1px solid #e5e7eb; flex-shrink: 0; }
+        .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .row + .row { margin-top: 10px; }
+        .label { color: #6b7280; white-space: nowrap; }
+        input, select { height: 30px; padding: 0 8px; border: 1px solid #dcdfe6; background: #fff; color: #1f2937; font: inherit; outline: none; }
+        input:focus, select:focus { border-color: #409eff; }
+        input.sm { width: 90px; }
+        input.md { width: 160px; }
+        button { height: 30px; padding: 0 12px; border: 1px solid #dcdfe6; background: #fff; color: #303133; font: inherit; cursor: pointer; }
+        button:hover { border-color: #409eff; color: #409eff; }
+        button.primary { border-color: #409eff; background: #409eff; color: #fff; }
+        button.primary:hover { opacity: 0.88; color: #fff; }
+        button.danger { border-color: #f56c6c; color: #f56c6c; }
+        button.danger:hover { background: #f56c6c; color: #fff; }
+        .stat { margin-left: auto; color: #6b7280; }
+        .stat b { color: #2563eb; }
+        .sep { width: 1px; height: 20px; background: #e5e7eb; margin: 0 4px; }
+        .table-wrap { flex: 1; overflow: auto; padding: 0 16px 16px; }
+        table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e5e7eb; }
+        th, td { height: 34px; padding: 0 12px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+        th { position: sticky; top: 0; background: #f0f4fa; color: #6b7280; font-weight: 600; z-index: 1; }
+        tbody tr:hover { background: #f9fafb; }
+        td.num { font-variant-numeric: tabular-nums; }
+        td.score.pos { color: #16a34a; font-weight: 600; }
+        td.score.neg { color: #dc2626; font-weight: 600; }
+        .empty { padding: 40px; text-align: center; color: #909399; }
+        .msg { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 18px; background: #303133; color: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 10; }
+        .msg.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <div class="bar">
+            <span class="bar-title">高级批量管理</span>
+            <span class="bar-sub" id="pluginInfo"></span>
+        </div>
+
+        <div class="panel">
+            <div class="row">
+                <span class="label">关键字</span>
+                <input class="md" id="kw" placeholder="学号或姓名" />
+                <span class="label">小组</span>
+                <select id="groupFilter"><option value="">全部</option></select>
+                <span class="label">积分</span>
+                <input class="sm" id="minScore" type="number" placeholder="最小" />
+                <span class="label">~</span>
+                <input class="sm" id="maxScore" type="number" placeholder="最大" />
+                <button id="btnFilter">筛选</button>
+                <button id="btnReset">重置</button>
+                <span class="stat">筛选 <b id="statShow">0</b> / 共 <b id="statAll">0</b> 人，已选 <b id="statSel">0</b> 人</span>
+            </div>
+            <div class="row">
+                <button id="btnAll">全选当前</button>
+                <button id="btnInvert">反选</button>
+                <button id="btnNone">清空选择</button>
+                <span class="sep"></span>
+                <span class="label">积分操作</span>
+                <select id="scoreOp">
+                    <option value="add">增加</option>
+                    <option value="sub">减少</option>
+                    <option value="set">设为</option>
+                    <option value="zero">清零</option>
+                </select>
+                <input class="sm" id="scoreVal" type="number" value="1" />
+                <button class="primary" id="btnScore">应用积分</button>
+                <span class="sep"></span>
+                <span class="label">移入小组</span>
+                <input class="md" id="groupTarget" placeholder="小组名（留空为未分组）" />
+                <button class="primary" id="btnGroup">应用小组</button>
+                <button class="danger" id="btnClearScore">批量清零</button>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:36px"><input type="checkbox" id="chkHead" /></th>
+                        <th style="width:110px">学号</th>
+                        <th style="width:160px">姓名</th>
+                        <th style="width:160px">小组</th>
+                        <th style="width:110px">积分</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+            <div class="empty" id="empty" style="display:none">没有符合条件的学生</div>
+        </div>
+    </div>
+    <div class="msg" id="msg"></div>
+    <script src="index.js"></script>
+</body>
+</html>

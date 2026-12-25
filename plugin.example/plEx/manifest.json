@@ -1,0 +1,18 @@
+{
+    "name": {
+        "zh_CN": "高级批量管理",
+        "en": "Advanced Batch Manager"
+    },
+    "pkg_name": "com.example.plEx",
+    "desc": [
+        "按学号、姓名、小组、积分区间筛选学生",
+        "支持勾选多条后批量设置/加减/清零积分、批量移入小组",
+        "> 示例插件，展示 window.SMplugin API 的用法"
+    ],
+    "customs": {
+        "width": 1180,
+        "height": 780,
+        "minWidth": 860,
+        "minHeight": 560
+    }
+}
