@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, protocol } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, protocol, Notification } from 'electron'
 import { join, basename } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -11,6 +11,7 @@ import * as Splashscreen from "@trodi/electron-splashscreen";
 import { FloatScreen } from './FloatButton'
 import { showAlert, type AlertOptions } from './alert'
 import { initPluginSystem, registerPluginSchemes } from './pluginIpc'
+import tem from './htmlTem'
 import fs from 'fs'
 
 const config: Splashscreen.Config = {
@@ -194,82 +195,6 @@ function unpackRts() {
   }
 }
 
-// 清空积分时的 HTML 备份模板（预设主题，直接改这里的 CSS 即可换主题）
-// 可用占位符：{{TIME}} 生成时间、{{COUNT}} 学生数、{{TOTAL}} 总积分、{{ROWS}} 表格行
-const HTML_BACKUP_TEMPLATE = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>积分备份 · {{TIME}}</title>
-<style>
-  :root {
-    --bg: #f6f8fb;
-    --card: #ffffff;
-    --text: #1f2937;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --accent: #2563eb;
-    --pos: #16a34a;
-    --neg: #dc2626;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 32px 16px;
-    background: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, 'Microsoft YaHei', sans-serif;
-  }
-  .card {
-    max-width: 900px;
-    margin: 0 auto;
-    background: var(--card);
-    border-radius: 14px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
-    overflow: hidden;
-  }
-  .head {
-    padding: 24px 28px;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .head h1 { margin: 0; font-size: 20px; color: var(--accent); }
-  .head .time { font-size: 13px; color: var(--muted); }
-  .meta { padding: 12px 28px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--line); }
-  th { background: rgba(37, 99, 235, 0.05); font-weight: 600; color: var(--muted); }
-  tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.015); }
-  td.score { font-variant-numeric: tabular-nums; font-weight: 600; }
-  td.score.pos { color: var(--pos); }
-  td.score.neg { color: var(--neg); }
-</style>
-</head>
-<body>
-  <div class="card">
-    <div class="head">
-      <h1>积分管理系统 · 清空前备份</h1>
-      <span class="time">{{TIME}}</span>
-    </div>
-    <div class="meta">共 {{COUNT}} 名学生，总积分 {{TOTAL}}</div>
-    <table>
-      <thead>
-        <tr><th>学号</th><th>姓名</th><th>小组</th><th>积分</th></tr>
-      </thead>
-      <tbody>
-{{ROWS}}
-      </tbody>
-    </table>
-  </div>
-</body>
-</html>
-`
-
 const escapeHtml = (s: unknown) => String(s ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -277,17 +202,23 @@ const escapeHtml = (s: unknown) => String(s ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;')
 
-// 清空积分前生成 HTML 预览备份
-function createHtmlBackup(): string {
+// 清空积分前生成 HTML 预览备份，保存位置由用户选择
+async function createHtmlBackup(): Promise<{ canceled: boolean; file?: string }> {
   const now = Date.now()
   const d = new Date(now)
   const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
-  const file = `backup-${stamp}.html`
+  const defaultName = `backup-${stamp}.html`
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: '保存清空前备份',
+    defaultPath: defaultName,
+    filters: [{ name: 'HTML 文件', extensions: ['html'] }]
+  })
+  if (canceled || !filePath) return { canceled: true }
   const rows = db.prepare(`
     SELECT s.id, s.name, s.score, COALESCE(g.name, '') AS "group"
     FROM students s
     LEFT JOIN groups g ON s.group_id = g.id
-    ORDER BY s.id DESC
+    ORDER BY s.id ASC
   `).all() as { id: number; name: string; score: number; group: string }[]
   const total = rows.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
   const timeText = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
@@ -295,13 +226,13 @@ function createHtmlBackup(): string {
     const cls = r.score > 0 ? ' pos' : r.score < 0 ? ' neg' : ''
     return `        <tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.group)}</td><td class="score${cls}">${escapeHtml(r.score)}</td></tr>`
   }).join('\n')
-  const html = HTML_BACKUP_TEMPLATE
+  const html = tem.backup
     .replaceAll('{{TIME}}', () => escapeHtml(timeText))
     .replaceAll('{{COUNT}}', () => String(rows.length))
     .replaceAll('{{TOTAL}}', () => String(total))
     .replaceAll('{{ROWS}}', () => body)
-  writeFileSync(join(backupDir, file), html, 'utf-8')
-  return file
+  writeFileSync(filePath, html, 'utf-8')
+  return { canceled: false, file: filePath }
 }
 
 // ===== 数据备份 =====
@@ -341,6 +272,10 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 
 // 生成一次备份：VACUUM INTO 一致性快照 → gzip 压缩 → backup/<时间戳>.backup
 function createBackup(auto: boolean): BackupEntry {
+  new Notification({
+    title:'积分管理系统 - 备份',
+    body:'开始备份',
+  }).show()
   const now = Date.now()
   const d = new Date(now)
   const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}-${String(d.getMilliseconds()).padStart(3, '0')}`
@@ -357,6 +292,10 @@ function createBackup(auto: boolean): BackupEntry {
   const list = readBackupManifest()
   list.push(entry)
   writeBackupManifest(list)
+  new Notification({
+    title:'积分管理系统 - 备份',
+    body:'完成备份',
+  }).show()
   return entry
 }
 
@@ -552,7 +491,7 @@ app.whenReady().then(() => {
       SELECT s.id, s.name, s.score, COALESCE(g.name, '') AS "group"
       FROM students s
       LEFT JOIN groups g ON s.group_id = g.id
-      ORDER BY s.id DESC
+      ORDER BY s.id ASC
     `).all()
   })
 
@@ -565,12 +504,13 @@ app.whenReady().then(() => {
     db.exec('UPDATE students SET score = 0;')
   })
 
-  // 清空积分前自动生成 HTML 预览备份
-  ipcMain.handle('cleanWithHtmlBackup', () => {
+  // 清空积分前自动生成 HTML 预览备份（用户取消保存则不清空）
+  ipcMain.handle('cleanWithHtmlBackup', async () => {
     try {
-      const file = createHtmlBackup()
+      const res = await createHtmlBackup()
+      if (res.canceled) return { canceled: true }
       db.exec('UPDATE students SET score = 0;')
-      return { ok: true, file }
+      return { ok: true, file: res.file }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }

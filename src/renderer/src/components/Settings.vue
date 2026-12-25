@@ -202,6 +202,7 @@ const handleOnClean = (type: string) => {
         type: 'warning'
       }).then(async () => {
         const res = await ipcRenderer.invoke('cleanWithHtmlBackup')
+        if (res.canceled) return
         if (res.ok) {
           ElMessage.success(`操作成功，已自动备份：${res.file}`)
         } else {
