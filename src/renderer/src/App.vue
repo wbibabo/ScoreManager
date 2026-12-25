@@ -142,6 +142,10 @@ const leftbtns = ref([
   {
     'name': '积分记录',
     'path': '/record'
+  },
+  {
+    'name': '插件管理',
+    'path': '/plugins'
   }
 ])
 const Data = studentsInfo()

@@ -23,6 +23,39 @@ declare global {
       db: {
         SQLExec: (sql: string) => Promise<any>
       }
+      alertShow: (options: {
+        title?: string
+        message: string
+        type?: 'info' | 'warning' | 'error'
+        showCancel?: boolean
+        confirmText?: string
+        cancelText?: string
+      }) => Promise<{ confirmed: boolean }>
+      // 插件管理
+      pluginList: () => Promise<PluginInfo[]>
+      pluginGetDir: () => Promise<string>
+      pluginOpenFolder: () => Promise<void>
+      pluginInstall: (buffer: ArrayBuffer | Uint8Array) => Promise<PluginResult>
+      pluginInstallFile: () => Promise<PluginResult & { canceled?: boolean }>
+      pluginUninstall: (pkgName: string) => Promise<{ ok: boolean; error?: string }>
+      pluginSetEnabled: (pkgName: string, enabled: boolean) => Promise<PluginInfo[]>
+      pluginOpen: (pkgName: string) => Promise<{ ok: boolean; error?: string }>
     }
+  }
+
+  interface PluginInfo {
+    pkg_name: string
+    name: string
+    desc: string[]
+    enabled: boolean
+    hasEntry: boolean
+    path: string
+    readme: string
+  }
+
+  interface PluginResult {
+    ok: boolean
+    info?: PluginInfo
+    error?: string
   }
 }

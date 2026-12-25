@@ -3,7 +3,7 @@
     <template #default="{ height }">
       <el-scrollbar :height="height" :always="true">
         <div class="student-manager">
-          <div class="card-panel">
+          <div class="flex items-start flex-wrap">
             <el-button class="big-btn" type="primary" size="large" @click="openDialog('add')">
               <el-icon class="btn-icon">
                 <Plus />

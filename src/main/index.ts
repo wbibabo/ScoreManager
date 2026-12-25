@@ -2,13 +2,16 @@ import { app, shell, BrowserWindow, ipcMain, dialog, protocol } from 'electron'
 import { join, basename } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync, fstat, writeFile } from 'fs'
 import { DatabaseSync } from 'node:sqlite'
 import AdmZip from 'adm-zip'
 import * as XLSX from 'xlsx'
 import { gzipSync, gunzipSync } from 'fflate'
 import * as Splashscreen from "@trodi/electron-splashscreen";
 import { FloatScreen } from './FloatButton'
+import { showAlert, type AlertOptions } from './alert'
+import { initPluginSystem, registerPluginSchemes } from './pluginIpc'
+import fs from 'fs'
 
 const config: Splashscreen.Config = {
   windowOpts: {
@@ -41,6 +44,9 @@ const db = new DatabaseSync(join(dataDir, './sql.db'))
 const recDb = new DatabaseSync(join(dataDir, './rec.db'))
 // 设置文件与数据库同目录
 const settingsPath = join(dataDir, './settings.json')
+
+const lockPath = join(dataDir, './lock.json')
+
 // 个性化目录：scss 样式、背景图片
 const scssDir = join(dataDir, './scss')
 const bgDir = join(dataDir, './bg-image')
@@ -188,6 +194,116 @@ function unpackRts() {
   }
 }
 
+// 清空积分时的 HTML 备份模板（预设主题，直接改这里的 CSS 即可换主题）
+// 可用占位符：{{TIME}} 生成时间、{{COUNT}} 学生数、{{TOTAL}} 总积分、{{ROWS}} 表格行
+const HTML_BACKUP_TEMPLATE = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>积分备份 · {{TIME}}</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #2563eb;
+    --pos: #16a34a;
+    --neg: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, 'Microsoft YaHei', sans-serif;
+  }
+  .card {
+    max-width: 900px;
+    margin: 0 auto;
+    background: var(--card);
+    border-radius: 14px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+    overflow: hidden;
+  }
+  .head {
+    padding: 24px 28px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .head h1 { margin: 0; font-size: 20px; color: var(--accent); }
+  .head .time { font-size: 13px; color: var(--muted); }
+  .meta { padding: 12px 28px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { background: rgba(37, 99, 235, 0.05); font-weight: 600; color: var(--muted); }
+  tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.015); }
+  td.score { font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.score.pos { color: var(--pos); }
+  td.score.neg { color: var(--neg); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <h1>积分管理系统 · 清空前备份</h1>
+      <span class="time">{{TIME}}</span>
+    </div>
+    <div class="meta">共 {{COUNT}} 名学生，总积分 {{TOTAL}}</div>
+    <table>
+      <thead>
+        <tr><th>学号</th><th>姓名</th><th>小组</th><th>积分</th></tr>
+      </thead>
+      <tbody>
+{{ROWS}}
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>
+`
+
+const escapeHtml = (s: unknown) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
+// 清空积分前生成 HTML 预览备份
+function createHtmlBackup(): string {
+  const now = Date.now()
+  const d = new Date(now)
+  const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
+  const file = `backup-${stamp}.html`
+  const rows = db.prepare(`
+    SELECT s.id, s.name, s.score, COALESCE(g.name, '') AS "group"
+    FROM students s
+    LEFT JOIN groups g ON s.group_id = g.id
+    ORDER BY s.id DESC
+  `).all() as { id: number; name: string; score: number; group: string }[]
+  const total = rows.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+  const timeText = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  const body = rows.map((r) => {
+    const cls = r.score > 0 ? ' pos' : r.score < 0 ? ' neg' : ''
+    return `        <tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.group)}</td><td class="score${cls}">${escapeHtml(r.score)}</td></tr>`
+  }).join('\n')
+  const html = HTML_BACKUP_TEMPLATE
+    .replaceAll('{{TIME}}', () => escapeHtml(timeText))
+    .replaceAll('{{COUNT}}', () => String(rows.length))
+    .replaceAll('{{TOTAL}}', () => String(total))
+    .replaceAll('{{ROWS}}', () => body)
+  writeFileSync(join(backupDir, file), html, 'utf-8')
+  return file
+}
+
 // ===== 数据备份 =====
 const backupDir = join(dataDir, './backup')
 mkdirSync(backupDir, { recursive: true })
@@ -321,6 +437,8 @@ function createWindow(): BrowserWindow {
   mainWindow.on('session-end', () => {
     try { db.close() } catch { /* 已关闭 */ }
     try { recDb.close() } catch { /* 已关闭 */ }
+    
+    fs.unlink(lockPath,()=>null)
   })
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
@@ -376,11 +494,36 @@ function createSubWindow(route: string): BrowserWindow {
 protocol.registerSchemesAsPrivileged([
   { scheme: 'bgimg', privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ])
+registerPluginSchemes()
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  fs.stat(lockPath, e => {
+    if(e?.code=='ENOENT'){
+      writeFile(lockPath,JSON.stringify({
+        pid:process.pid,
+        path:__filename
+      }),()=>null)
+      return;
+    }
+    if (e) {
+      showAlert(null, {
+        title: '错误',
+        type: 'error',
+        message: '错误' + e.code
+      })
+      return;
+    }
+    showAlert(null,{
+      title:'提示',
+      type:'info',
+      message:'当前启动了了另一个应用'
+    }).then(()=>{
+      process.exit(1)
+    })
+  })
   // 背景图协议：bgimg://background.png → 数据目录 bg-image/ 下的文件
   protocol.registerFileProtocol('bgimg', (request, callback) => {
     const name = basename(decodeURIComponent(request.url.replace(/^bgimg:\/\//, '')))
@@ -388,6 +531,9 @@ app.whenReady().then(() => {
   })
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.score.manager')
+
+  // 插件系统：初始化插件目录/协议并注册插件 IPC
+  initPluginSystem({ db, recDb, dataDir })
 
   // 首次启动解包音效资源（缺哪个解哪个，不覆盖已有文件）
   unpackRts()
@@ -417,6 +563,17 @@ app.whenReady().then(() => {
   // 清空全部学生积分（设置页「数据」tab 调用）
   ipcMain.on('clean', () => {
     db.exec('UPDATE students SET score = 0;')
+  })
+
+  // 清空积分前自动生成 HTML 预览备份
+  ipcMain.handle('cleanWithHtmlBackup', () => {
+    try {
+      const file = createHtmlBackup()
+      db.exec('UPDATE students SET score = 0;')
+      return { ok: true, file }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
   })
 
   // 恢复出厂设置（设置页「数据」tab 调用）：删设置文件和数据库，然后重启
@@ -612,11 +769,17 @@ app.whenReady().then(() => {
     return true
   })
 
+  // 自定义弹窗：渲染进程调用，返回 { confirmed }
+  ipcMain.handle('alert:show', (event, options: AlertOptions) =>
+    showAlert(BrowserWindow.fromWebContents(event.sender), options)
+  )
+
   // 退出前关闭数据库连接
   app.on('before-quit', (e) => {
     e.preventDefault() // 先阻止退出，等数据库关闭后再退出
     try { db.close() } catch { /* 恢复备份时已关闭 */ }
     try { recDb.close() } catch { /* 恢复备份时已关闭 */ }
+    fs.unlink(lockPath,()=>null)
     app.exit(0) // 退出应用
   })
 

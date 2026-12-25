@@ -52,7 +52,7 @@
                 <div class="setting-row">
                   <div class="setting-info">
                     <span class="setting-label">清空积分</span>
-                    <span class="setting-desc">清空全部学生积分</span>
+                    <span class="setting-desc">清空全部学生积分，清空前会自动备份为 HTML 文件供预览</span>
                   </div>
                   <el-button type="danger" @click="handleOnClean('score')">清空</el-button>
                 </div>
@@ -200,11 +200,13 @@ const handleOnClean = (type: string) => {
         confirmButtonText: '确定以及肯定',
         cancelButtonText: 'NOOOOOOOO!',
         type: 'warning'
-      }).then(() => {
-        ipcRenderer.send('clean')
-        ElMessage.success({
-          message: '操作成功'
-        })
+      }).then(async () => {
+        const res = await ipcRenderer.invoke('cleanWithHtmlBackup')
+        if (res.ok) {
+          ElMessage.success(`操作成功，已自动备份：${res.file}`)
+        } else {
+          ElMessage.error(`清空失败：${res.error}`)
+        }
       })
       break
     } case 'all': {

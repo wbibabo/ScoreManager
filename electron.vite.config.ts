@@ -5,7 +5,16 @@ import taliwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/preload/index.ts'),
+          plugin: resolve('src/preload/plugin.ts')
+        }
+      }
+    }
+  },
   renderer: {
     resolve: {
       alias: {
@@ -18,7 +27,8 @@ export default defineConfig({
         input: {
           main: resolve('src/renderer/index.html'),
           window: resolve('src/renderer/window.html'),
-          FloatButton: resolve('src/renderer/FloatButton.html')
+          FloatButton: resolve('src/renderer/FloatButton.html'),
+          alert: resolve('src/renderer/tk/alert/index.html')
         }
       }
     },
