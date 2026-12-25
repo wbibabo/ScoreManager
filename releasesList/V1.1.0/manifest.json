@@ -3,13 +3,13 @@
     "version": "V1.1.0",
     "build_time": "2026-12-25T15:44:28Z",
     "run_id": "51808757294",
-    "status": "pending"
+    "status": "ready"
   },
   "files": {
-    "score_manager_main-1.1.0.AppImage": "score_manager_main-1.1.0.AppImage",
-    "score_manager_main_1.1.0_amd64.deb": "score_manager_main_1.1.0_amd64.deb",
-    "score_manager_main-1.1.0-setup.exe": "score_manager_main-1.1.0-setup.exe",
-    "score_manager_main-1.1.0-setup.exe.blockmap": "score_manager_main-1.1.0-setup.exe.blockmap",
-    "score_manager_main-installer.exe": "score_manager_main-installer.exe"
+    "score_manager_main-1.1.0.AppImage": "score_manager_main.AppImage",
+    "score_manager_main_1.1.0_amd64.deb": "score_manager_main_amd64.deb",
+    "score_manager_main-1.1.0-setup.exe": "score_manager_main-setup.exe",
+    "score_manager_main-1.1.0-setup.exe.blockmap": "score_manager_main-setup.exe.blockmap",
+    "score_manager_main-installer.exe": "score_manager_main-con-installer.exe"
   }
 }
