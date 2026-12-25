@@ -23,6 +23,7 @@ declare global {
       db: {
         SQLExec: (sql: string) => Promise<any>
       }
+<<<<<<< HEAD
       alertShow: (options: {
         title?: string
         message: string
@@ -31,6 +32,8 @@ declare global {
         confirmText?: string
         cancelText?: string
       }) => Promise<{ confirmed: boolean }>
+=======
+>>>>>>> d850da0fe755b5fa6eedb942a69431d227403687
       // 插件管理
       pluginList: () => Promise<PluginInfo[]>
       pluginGetDir: () => Promise<string>

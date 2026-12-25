@@ -20,6 +20,7 @@ const api = {
   db: {
     SQLExec: (sql: string) => ipcRenderer.invoke('SQLExec', sql)
   },
+<<<<<<< HEAD
   alertShow: (options: {
     title?: string
     message: string
@@ -28,6 +29,8 @@ const api = {
     confirmText?: string
     cancelText?: string
   }) => ipcRenderer.invoke('alert:show', options),
+=======
+>>>>>>> d850da0fe755b5fa6eedb942a69431d227403687
   // 插件管理
   pluginList: () => ipcRenderer.invoke('plugin:list'),
   pluginGetDir: () => ipcRenderer.invoke('plugin:getDir'),
