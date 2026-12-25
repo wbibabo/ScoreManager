@@ -2,7 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, dialog, protocol, Notification } fr
 import { join, basename } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync, fstat, writeFile } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync, writeFile } from 'fs'
 import { DatabaseSync } from 'node:sqlite'
 import AdmZip from 'adm-zip'
 import * as XLSX from 'xlsx'
