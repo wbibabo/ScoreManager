@@ -71,7 +71,7 @@ const exit = () => {
     (window as any).require('electron').ipcRenderer.send('quitApp')
 }
 const showAbout = () => {
-    ElMessageBox.alert('积分管理系统，作者赵子航。Github仓库：<a href=\'https://github.com/wbibabo/ScoreManager\' target=\'_blank\'>https://github.com/wbibabo/ScoreManager</a>', { dangerouslyUseHTMLString: true, type: 'info' })
+    ElMessageBox.alert('星光积分管理系统，作者赵子航。Github仓库：<a href=\'https://github.com/wbibabo/StarlightPointsManager\' target=\'_blank\'>https://github.com/wbibabo/StarlightPointsManager</a>', { dangerouslyUseHTMLString: true, type: 'info' })
 }
 const showElectronAbout = () => {
     ElMessageBox.alert('一个应用框架。官方文档 <a href=\'https://www.electronjs.org/\' target=\'_blank\'>https://www.electronjs.org/</a>', '关于“electron”', { dangerouslyUseHTMLString: true, type: 'info' })

@@ -1,6 +1,6 @@
 // 给 pinia-plugin-persistedstate 用的存储适配器。
 // 优先写 cookie；Electron 用 file:// 加载时 cookie 可能不可写，自动回退 localStorage。
-const PREFIX = 'scoremanager_'
+const PREFIX = 'starlightpointsmanager_'
 
 function readCookie(key: string): string | null {
   try {
