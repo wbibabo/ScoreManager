@@ -1,0 +1,15 @@
+{
+  "_info": {
+    "version": "V1.1.1",
+    "build_time": "2026-12-26T05:27:36Z",
+    "run_id": "51902645218",
+    "status": "pending"
+  },
+  "files": {
+    "starlight_points_manager-1.1.0.AppImage": "starlight_points_manager-1.1.0.AppImage",
+    "starlight_points_manager_1.1.0_amd64.deb": "starlight_points_manager_1.1.0_amd64.deb",
+    "starlight_points_manager-1.1.0-setup.exe": "starlight_points_manager-1.1.0-setup.exe",
+    "starlight_points_manager-1.1.0-setup.exe.blockmap": "starlight_points_manager-1.1.0-setup.exe.blockmap",
+    "starlight_points_manager-installer.exe": "starlight_points_manager-installer.exe"
+  }
+}
