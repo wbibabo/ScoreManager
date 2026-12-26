@@ -1,33 +1,28 @@
-# score_manager_main
+# 星光班级积分管理系统
 
-An Electron application with Vue and TypeScript
+一个基于electron的桌面端班级积分管理系统
 
-## Recommended IDE Setup
+### 下载
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar)
+[Github Releases](https://github.com/wbibabo/StarlightPointsManager/releases)
 
-## Project Setup
+### 安装
 
-### Install
-
+- Windows：运行安装程序
+- Linux：
 ```bash
-$ pnpm install
+# debian
+$ sudo apt install path/to/deb
+# any
+$ chmod +x path/to/appimage
+$ /path/to/appimage
 ```
 
-### Development
-
-```bash
-$ pnpm dev
-```
-
-### Build
+### 编译
 
 ```bash
 # For windows
 $ pnpm build:win
-
-# For macOS
-$ pnpm build:mac
 
 # For Linux
 $ pnpm build:linux
