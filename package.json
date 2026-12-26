@@ -1,7 +1,7 @@
 {
   "name": "starlight_points_manager",
   "version": "1.1.0",
-  "description": "A score manager with electron-vite",
+  "description": "A class points manager with electron-vite",
   "license": "MIT",
   "main": "./out/main/index.js",
   "packageManager": "pnpm@12.29.0",
