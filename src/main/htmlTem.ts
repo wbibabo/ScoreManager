@@ -53,7 +53,7 @@ const tem = {
 <body>
   <div class="card">
     <div class="head">
-      <h1>星光积分管理系统 · 清空前备份</h1>
+      <h1>积分管理系统 · 清空前备份</h1>
       <span class="time">{{TIME}}</span>
     </div>
     <div class="meta">共 {{COUNT}} 名学生，总积分 {{TOTAL}}</div>

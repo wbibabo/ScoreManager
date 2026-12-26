@@ -4,7 +4,7 @@
 
 ## 此次更改：
 - 新增：插件系统
-> [开发文档](https://github.com/wbibabo/StarlightPointsManager/blob/master/pluginDoc.md)
+> [开发文档](https://github.com/wbibabo/ScoreManager/blob/master/pluginDoc.md)
 - 新增：单实例锁
 - 新增：备份通知
 - 新增：清空积分的备份

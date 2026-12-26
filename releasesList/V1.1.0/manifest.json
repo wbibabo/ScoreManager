@@ -6,10 +6,10 @@
     "status": "ready"
   },
   "files": {
-    "starlight_points_manager-1.1.0.AppImage": "starlight_points_manager.AppImage",
-    "starlight_points_manager_1.1.0_amd64.deb": "starlight_points_manager_amd64.deb",
-    "starlight_points_manager-1.1.0-setup.exe": "starlight_points_manager-setup.exe",
-    "starlight_points_manager-1.1.0-setup.exe.blockmap": "starlight_points_manager-setup.exe.blockmap",
-    "starlight_points_manager-installer.exe": "starlight_points_manager-con-installer.exe"
+    "score_manager_main-1.1.0.AppImage": "score_manager_main.AppImage",
+    "score_manager_main_1.1.0_amd64.deb": "score_manager_main_amd64.deb",
+    "score_manager_main-1.1.0-setup.exe": "score_manager_main-setup.exe",
+    "score_manager_main-1.1.0-setup.exe.blockmap": "score_manager_main-setup.exe.blockmap",
+    "score_manager_main-installer.exe": "score_manager_main-con-installer.exe"
   }
 }

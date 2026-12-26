@@ -20,10 +20,10 @@ const outDir = join(root, 'out', 'installer')
 const bundleFile = join(outDir, 'installer.cjs')
 const seaBlob = join(outDir, 'sea-prep.blob')
 const baseExe = join(outDir, 'installer-base.exe')
-const finalExe = join(root, 'dist', 'starlight_points_manager-installer.exe')
+const finalExe = join(root, 'dist', 'score_manager_main-installer.exe')
 
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'
-const FOOTER_MAGIC = 'STARLIGHTINST'
+const FOOTER_MAGIC = 'SCOREINST'
 const FOOTER_VERSION = 1
 const FOOTER_SIZE = FOOTER_MAGIC.length + 8 + 1
 

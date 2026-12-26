@@ -5,7 +5,7 @@ import { join, parse } from 'node:path'
 import AdmZip from 'adm-zip'
 
 /** exe 尾部 overlay 的标识，与 scripts/build-installer.mjs 保持一致 */
-export const FOOTER_MAGIC = 'STARLIGHTINST'
+export const FOOTER_MAGIC = 'SCOREINST'
 export const FOOTER_VERSION = 1
 export const FOOTER_SIZE = FOOTER_MAGIC.length + 8 + 1
 
@@ -148,13 +148,13 @@ export function createShortcuts(targetDir: string, exeName: string, options: Ins
   }
 
   if (options.desktopShortcut) {
-    const lnk = join(specialFolder('Desktop'), '星光积分管理系统.lnk')
+    const lnk = join(specialFolder('Desktop'), '积分管理系统.lnk')
     make(lnk)
     result.desktop = lnk
   }
   if (options.startMenuShortcut) {
-    const menuDir = join(specialFolder('Programs'), '星光积分管理系统')
-    const lnk = join(menuDir, '星光积分管理系统.lnk')
+    const menuDir = join(specialFolder('Programs'), '积分管理系统')
+    const lnk = join(menuDir, '积分管理系统.lnk')
     make(lnk)
     result.startMenu = lnk
   }

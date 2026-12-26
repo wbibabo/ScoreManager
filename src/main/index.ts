@@ -135,7 +135,7 @@ $el-text-color-secondary: #909399;
 
 // 自定义背景图片：图片放 data/bg-image/，用绝对路径引用（相对路径按 HTML 所在目录解析）
 // body {
-//   background-image: url('C:/Users/xxx/AppData/Roaming/starlight_points_manager/data/bg-image/bgimage.jpeg');
+//   background-image: url('C:/Users/xxx/AppData/Roaming/score_manager_main/data/bg-image/bgimage.jpeg');
 // }
 `
 // 首次启动写入模板文件
@@ -273,7 +273,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 // 生成一次备份：VACUUM INTO 一致性快照 → gzip 压缩 → backup/<时间戳>.backup
 function createBackup(auto: boolean): BackupEntry {
   new Notification({
-    title:'星光积分管理系统 - 备份',
+    title:'积分管理系统 - 备份',
     body:'开始备份',
   }).show()
   const now = Date.now()
@@ -293,7 +293,7 @@ function createBackup(auto: boolean): BackupEntry {
   list.push(entry)
   writeBackupManifest(list)
   new Notification({
-    title:'星光积分管理系统 - 备份',
+    title:'积分管理系统 - 备份',
     body:'完成备份',
   }).show()
   return entry
@@ -469,7 +469,7 @@ app.whenReady().then(() => {
     callback({ path: join(bgDir, name) })
   })
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.starlight.points.manager')
+  electronApp.setAppUserModelId('com.score.manager')
 
   // 插件系统：初始化插件目录/协议并注册插件 IPC
   initPluginSystem({ db, recDb, dataDir })

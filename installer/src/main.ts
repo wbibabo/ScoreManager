@@ -14,7 +14,7 @@ import {
 } from './core'
 import { S, Term, type KeyEvent } from './term'
 
-const APP_NAME = 'starlight_points_manager'
+const APP_NAME = 'score_manager_main'
 const EXE_NAME = `${APP_NAME}.exe`
 
 let installDir = defaultInstallDir(APP_NAME)
@@ -49,7 +49,7 @@ const BROWSE_ROWS = 10
 
 function chrome(title: string): void {
   term.frame()
-  term.at(1, 2, `${S.bold}${S.cyan}星光积分管理系统${S.reset}  ${S.gray}·  ${title}${S.reset}`)
+  term.at(1, 2, `${S.bold}${S.cyan}积分管理系统${S.reset}  ${S.gray}·  ${title}${S.reset}`)
   term.at(24, 2, `${S.gray}↑↓/Tab 切换   Enter/鼠标点击 确认   空格 勾选   Esc 返回/退出${S.reset}`)
 }
 
@@ -158,7 +158,7 @@ function draw(): void {
     case 'welcome': {
       chrome('安装向导')
       term.box(3, 2, 76, 8, ' 欢迎 ')
-      term.at(5, 5, '本向导将把 星光积分管理系统 安装到您的计算机。')
+      term.at(5, 5, '本向导将把 积分管理系统 安装到您的计算机。')
       term.at(7, 5, '支持键盘操作，也可以直接用鼠标点击按钮。')
       centeredRow(['开始安装', '退出'], 6, 14, [() => go('location'), () => finish()])
       break
@@ -271,7 +271,7 @@ function draw(): void {
     case 'done': {
       chrome('完成')
       term.box(3, 2, 76, 9, ' 完成 ')
-      term.at(6, 5, `${S.bold}${S.green}星光积分管理系统已成功安装${S.reset}`)
+      term.at(6, 5, `${S.bold}${S.green}积分管理系统已成功安装${S.reset}`)
       term.at(8, 5, `安装目录：${S.cyan}${installDir}${S.reset}`)
       centeredRow([options.launchAfterInstall ? '启动应用' : '完成', '退出'], 6, 15, [
         () => { if (options.launchAfterInstall) launchApp(join(installDir, EXE_NAME)); finish() },
